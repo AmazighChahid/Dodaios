@@ -9,7 +9,8 @@ conflicts. The root `AGENTS.md` still applies; this file adds the fork rules.
 - `kael` = `main` + this folder + the hooks listed in `HOOKS.md`. While `HOOKS.md`
   lists no hook, the app runs the PyPI release plus `pip install ./kael`; from the
   first hook on, it runs a build of `kael` (frontend `npm run build`, then install).
-- One branch per change, `kael/<topic>`, cut from `kael` and merged back into it.
+- One branch per change, `kael-<topic>`, cut from `kael` and merged back into it
+  (`kael/<topic>` is impossible: git refuses it while a `kael` branch exists).
 
 Upstream update (no rebase: `kael` is published):
 
