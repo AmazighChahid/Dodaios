@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { useEventStore } from "@/store/events";
 import { useHomeStore } from "@/store/home";
 import { useNavSidebarStore } from "@/store/navSidebar";
+import { PhoneRestart } from "./PhoneRestart";
 import { sendClientNote } from "./reportClient";
 import { usePhoneLayout, usePhoneViewport } from "./usePhoneLayout";
 import "./phone.css";
@@ -79,13 +80,16 @@ export function PhoneSidebar({ width, collapsed, seam }: { width: number; collap
         data-open={open}
         aria-hidden={!open}
         className={cn(
-          "fixed inset-y-0 left-0 z-[100] flex max-w-[88vw] overflow-hidden bg-background shadow-float",
+          "fixed inset-y-0 left-0 z-[100] flex max-w-[88vw] flex-col overflow-hidden bg-background shadow-float",
           "transition-[transform,visibility] duration-200 motion-reduce:transition-none",
           open ? "translate-x-0" : "invisible -translate-x-full",
         )}
       >
         {/* The sidebar adds its own 52 px rail to this width; the drawer's rail is wider (phone.css). */}
-        <Sidebar width={listWidth + PHONE_RAIL_WIDTH - SIDEBAR_RAIL_WIDTH} collapsed={false} />
+        <div className="flex min-h-0 flex-1">
+          <Sidebar width={listWidth + PHONE_RAIL_WIDTH - SIDEBAR_RAIL_WIDTH} collapsed={false} />
+        </div>
+        <PhoneRestart />
       </div>
     </>
   );
