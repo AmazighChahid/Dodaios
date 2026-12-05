@@ -7,6 +7,7 @@ from pathlib import Path
 
 import dodaios_kael.boot  # noqa: F401  (installs the patches before Dodaios loads)
 import httpx
+from dodaios_kael.patches import agent_map
 from fastapi import FastAPI
 
 from dodaios.core.protocols import ChatTurn, current_chat_turn
@@ -78,3 +79,35 @@ def test_dispatch_without_a_chat_links_nothing(tmp_path: Path) -> None:
             await mgr.stop()
 
     assert asyncio.run(scenario()) == 0
+
+
+def test_spawn_worker_delegation_lands_on_the_chats_map(tmp_path: Path) -> None:
+    """End to end: the assistant's spawn_worker dispatches in a background task;
+    the copied context still carries the chat turn, so the mission is linked."""
+    from uuid import uuid4
+
+    from dodaios.core.bus import EventBus
+    from dodaios.core.protocols import ExecutionContext
+    from dodaios.plugins.tool.spawn_worker import SpawnWorkerTool
+
+    async def scenario() -> list[tuple]:
+        mgr = MissionManager(tmp_path / "missions.db")
+        await mgr.start()
+        try:
+            tool = SpawnWorkerTool(bus=EventBus(), manager=mgr)
+            ctx = ExecutionContext(trace_id=uuid4(), user_utterance="", config={}, memory_read=None)
+            token = current_chat_turn.set(_turn("chat-9"))
+            try:
+                await tool.execute({"utterance": "audit it", "action": "audits the repo"}, ctx)
+            finally:
+                current_chat_turn.reset(token)
+            for _ in range(50):  # the dispatch runs in a fire-and-forget task
+                await asyncio.sleep(0.02)
+                rows = await agent_map.chat_missions(mgr.store.conn, "chat-9", 10)
+                if rows:
+                    return rows
+            return []
+        finally:
+            await mgr.stop()
+
+    assert len(asyncio.run(scenario())) == 1
