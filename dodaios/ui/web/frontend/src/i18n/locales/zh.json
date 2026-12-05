@@ -12572,6 +12572,10 @@
       "busy": "正在结束…",
       "done": "已结束 {count} 个",
       "failed": "结束失败"
+    },
+    "chat_collapse": {
+      "collapse": "收起对话",
+      "expand": "展开对话"
     }
   }
 }

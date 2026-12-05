@@ -12572,6 +12572,10 @@
       "busy": "Wird beendet…",
       "done": "{count} beendet",
       "failed": "Beenden fehlgeschlagen"
+    },
+    "chat_collapse": {
+      "collapse": "Unterhaltung einklappen",
+      "expand": "Unterhaltung aufklappen"
     }
   }
 }

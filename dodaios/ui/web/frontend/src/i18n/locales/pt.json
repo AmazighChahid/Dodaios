@@ -12572,6 +12572,10 @@
       "busy": "Encerrando…",
       "done": "{count} encerradas",
       "failed": "Falha ao encerrar"
+    },
+    "chat_collapse": {
+      "collapse": "Recolher a conversa",
+      "expand": "Expandir a conversa"
     }
   }
 }

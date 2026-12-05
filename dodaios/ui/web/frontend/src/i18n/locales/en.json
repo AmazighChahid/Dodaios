@@ -12572,6 +12572,10 @@
       "busy": "Killing…",
       "done": "{count} ended",
       "failed": "Kill failed"
+    },
+    "chat_collapse": {
+      "collapse": "Collapse the conversation",
+      "expand": "Expand the conversation"
     }
   }
 }
