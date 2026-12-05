@@ -43,6 +43,7 @@ import { localeForUiLanguage } from "@/components/runs/format";
 import { useT } from "@/i18n";
 import { societyResultHeadline, societyResultText } from "@/lib/skipReasons";
 import { cn } from "@/lib/utils";
+import { isTopicNotice, TopicNotice } from "@/kael/topics/TopicNotice"; // kael-hook: topics
 
 /** Shared transcript shell; the work trace owns all execution presentation. */
 export function AgentTimeline({
@@ -360,6 +361,7 @@ export function AgentTimeline({
     }
     if (item.type === "notice") {
       if (item.kind === "call_recap") return <CallRecap key={item.id} item={item} />;
+      if (isTopicNotice(item)) return <TopicNotice key={item.id} item={item} />; // kael-hook: topics
       if (item.kind === "native_goal_verdict") return <p key={item.id} className="text-xs text-muted-foreground">{t("slash.verifying")}</p>;
       if (item.kind === "message_queued") {
         // A message typed while a turn is still answering: it starts next.

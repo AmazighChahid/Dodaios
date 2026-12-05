@@ -12576,6 +12576,27 @@
     "chat_collapse": {
       "collapse": "Reducir la conversación",
       "expand": "Ampliar la conversación"
+    },
+    "topics": {
+      "heading": "Temas",
+      "count": "{count} temas",
+      "count_running": "{count} en curso",
+      "count_waiting": "{count} te necesitan",
+      "state_running": "En curso",
+      "state_waiting": "Te espera",
+      "state_blocked": "Bloqueado",
+      "state_done": "Hecho",
+      "open_hint": "Abrir este tema",
+      "back": "Conversación principal",
+      "no_answer": "Aún sin respuesta",
+      "label_hint": "El tema de este mensaje: toca para abrirlo o mover el mensaje",
+      "open_topic": "Abrir {title}",
+      "move_to": "Mover a",
+      "new_topic": "Tema nuevo",
+      "new_topic_placeholder": "Nombre del tema nuevo",
+      "move": "Mover",
+      "move_failed": "No se pudo mover el mensaje.",
+      "moved_out": "«{text}» movido a"
     }
   }
 }

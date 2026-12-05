@@ -12576,6 +12576,27 @@
     "chat_collapse": {
       "collapse": "Recolher a conversa",
       "expand": "Expandir a conversa"
+    },
+    "topics": {
+      "heading": "Tópicos",
+      "count": "{count} tópicos",
+      "count_running": "{count} em andamento",
+      "count_waiting": "{count} precisam de você",
+      "state_running": "Em andamento",
+      "state_waiting": "Esperando você",
+      "state_blocked": "Bloqueado",
+      "state_done": "Concluído",
+      "open_hint": "Abrir este tópico",
+      "back": "Conversa principal",
+      "no_answer": "Ainda sem resposta",
+      "label_hint": "O tópico desta mensagem: toque para abri-lo ou mover a mensagem",
+      "open_topic": "Abrir {title}",
+      "move_to": "Mover para",
+      "new_topic": "Novo tópico",
+      "new_topic_placeholder": "Nome do novo tópico",
+      "move": "Mover",
+      "move_failed": "Não foi possível mover a mensagem.",
+      "moved_out": "“{text}” movida para"
     }
   }
 }

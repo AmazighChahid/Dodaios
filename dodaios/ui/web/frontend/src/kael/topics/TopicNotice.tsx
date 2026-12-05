@@ -1,0 +1,156 @@
+import { useState, type FormEvent } from "react";
+import { ArrowRight, CornerDownRight, Plus, Tag } from "lucide-react";
+import type { NoticeItem, TimelineItem } from "@/components/agentchat/reduce";
+import { OWN_NOTICE_KINDS } from "@/components/agentchat/backgroundLine";
+import { OWN_BUBBLE } from "@/components/agentchat/LeadReply";
+import { fill, useT } from "@/i18n";
+import { cn } from "@/lib/utils";
+import { openConversation } from "./TopicsBar";
+import {
+  moveTopicMessage,
+  TOPIC_MESSAGE_NOTICE,
+  TOPIC_MOVED_NOTICE,
+  TOPIC_MOVED_OUT_NOTICE,
+  useTopicsStore,
+} from "./topicsStore";
+
+const KINDS = new Set([TOPIC_MESSAGE_NOTICE, TOPIC_MOVED_NOTICE, TOPIC_MOVED_OUT_NOTICE]);
+
+// The timeline draws these itself (TopicNotice): they never fold into a
+// "N updates from ..." background line. Registered here, where the timeline's
+// hook imports this module, so no upstream list is edited.
+for (const kind of KINDS) (OWN_NOTICE_KINDS as Set<string>).add(kind);
+
+/** A notice of the topic branches (hook in components/agentchat/AgentTimeline.tsx). */
+export function isTopicNotice(item: TimelineItem): boolean {
+  return item.type === "notice" && KINDS.has(item.kind);
+}
+
+function str(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+/**
+ * How a topic notice reads in a chat: a routed message is the person's own
+ * bubble with the label of its branch; a message moved out of a branch is one
+ * line saying where it went. The "moved" record only updates the label.
+ */
+export function TopicNotice({ item }: { item: NoticeItem }) {
+  if (item.kind === TOPIC_MESSAGE_NOTICE) return <RoutedMessage item={item} />;
+  if (item.kind === TOPIC_MOVED_OUT_NOTICE) return <MovedOut item={item} />;
+  return null;
+}
+
+function MovedOut({ item }: { item: NoticeItem }) {
+  const t = useT();
+  const target = str(item.data.branch_session);
+  return (
+    <p data-message-id={item.id} data-testid="kael-topic-moved-out" className="flex items-center justify-center gap-1.5 py-1 text-xs text-muted-foreground">
+      <CornerDownRight aria-hidden className="h-3.5 w-3.5" />
+      <span className="min-w-0 truncate">{fill(t("kael.topics.moved_out"), { text: item.text.slice(0, 60) })}</span>
+      {target && (
+        <button type="button" onClick={() => openConversation(target)} className="shrink-0 font-medium text-foreground underline-offset-2 hover:underline">
+          {str(item.data.title)}
+        </button>
+      )}
+    </p>
+  );
+}
+
+function RoutedMessage({ item }: { item: NoticeItem }) {
+  const t = useT();
+  const messageId = str(item.data.message_id);
+  const overview = useTopicsStore((s) => s.overview);
+  const refresh = useTopicsStore((s) => s.refresh);
+  const where = overview.messages[messageId];
+  const topicId = where?.topic_id ?? str(item.data.topic_id);
+  const topic = overview.topics.find((card) => card.topic_id === topicId);
+  const title = topic?.title ?? where?.title ?? str(item.data.title);
+  const [open, setOpen] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const move = async (targetId: string, newTitle = "") => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await moveTopicMessage(messageId, targetId, newTitle);
+      setOpen(false);
+      setNaming(false);
+      setName("");
+      await refresh();
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const submitNew = (event: FormEvent) => {
+    event.preventDefault();
+    if (name.trim()) void move("", name.trim());
+  };
+  const others = overview.topics.filter((card) => card.topic_id !== topicId);
+
+  return (
+    <div className="flex min-w-0 flex-col items-end gap-1" data-message-id={item.id} data-testid="kael-topic-message" data-topic={topicId}>
+      <div className={cn("text-[15px] leading-[23px] [overflow-wrap:anywhere]", OWN_BUBBLE)}>{item.text}</div>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        title={t("kael.topics.label_hint")}
+        data-testid="kael-topic-label"
+        className={cn(
+          "inline-flex max-w-[80%] items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-xs",
+          "text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground active:bg-secondary",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        )}
+      >
+        <Tag aria-hidden className="h-3 w-3 shrink-0" />
+        <span className="min-w-0 truncate font-medium">{title}</span>
+      </button>
+      {open && (
+        <div data-testid="kael-topic-move" className="flex w-full max-w-[min(100%,420px)] flex-col gap-2 rounded-xl border border-border bg-card p-2 text-sm shadow-sm">
+          {topic && (
+            <button type="button" onClick={() => openConversation(topic.session_id)} data-testid="kael-topic-open"
+              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left font-medium hover:bg-secondary">
+              <ArrowRight aria-hidden className="h-4 w-4 shrink-0" />
+              <span className="min-w-0 truncate">{fill(t("kael.topics.open_topic"), { title })}</span>
+            </button>
+          )}
+          {others.length > 0 && <p className="px-2 text-xs text-muted-foreground">{t("kael.topics.move_to")}</p>}
+          <div className="flex flex-wrap gap-1.5 px-1">
+            {others.map((card) => (
+              <button key={card.topic_id} type="button" disabled={busy} onClick={() => void move(card.topic_id)}
+                data-testid="kael-topic-move-to" data-topic={card.topic_id}
+                className="max-w-full truncate rounded-full border border-border px-3 py-1.5 text-xs font-medium hover:bg-secondary disabled:opacity-50">
+                {card.title}
+              </button>
+            ))}
+            {!naming && (
+              <button type="button" disabled={busy} onClick={() => setNaming(true)} data-testid="kael-topic-new"
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-border px-3 py-1.5 text-xs font-medium hover:bg-secondary disabled:opacity-50">
+                <Plus aria-hidden className="h-3.5 w-3.5" />
+                {t("kael.topics.new_topic")}
+              </button>
+            )}
+          </div>
+          {naming && (
+            <form onSubmit={submitNew} className="flex items-center gap-1.5 px-1">
+              <input autoFocus value={name} onChange={(event) => setName(event.target.value)} maxLength={80}
+                placeholder={t("kael.topics.new_topic_placeholder")} data-testid="kael-topic-new-title"
+                className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-background px-2 text-base sm:text-sm" />
+              <button type="submit" disabled={busy || !name.trim()} data-testid="kael-topic-new-create"
+                className="h-9 shrink-0 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-50">
+                {t("kael.topics.move")}
+              </button>
+            </form>
+          )}
+          {failed && <p role="alert" className="px-2 text-xs text-destructive">{t("kael.topics.move_failed")}</p>}
+        </div>
+      )}
+    </div>
+  );
+}

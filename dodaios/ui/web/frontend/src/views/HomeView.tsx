@@ -13,6 +13,7 @@ import { startNewTextChat } from "@/lib/newChat";
 import { cn } from "@/lib/utils";
 import { useAgentBrowserStaged } from "@/components/home/chatBrowser/slot";
 import { ChatCollapse } from "@/kael/chatcollapse/ChatCollapse"; // kael-hook: chat-collapse
+import { TopicsBar } from "@/kael/topics/TopicsBar"; // kael-hook: topics
 
 // Not needed for first paint.
 // Who the assistant is and what belongs to it; reads its routines, files and skills.
@@ -95,6 +96,7 @@ export function HomeView() {
         {ownConversation && <AssistantPetBadge className={showPanel ? "max-lg:hidden" : undefined} />}
         {/* kael-hook: chat-collapse */}
         <ChatCollapse enabled={ownConversation}>
+          <TopicsBar enabled={ownConversation} />{/* kael-hook: topics */}
           <div ref={home} className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-testid="home-conversation-column">
             {placed && createPortal(<AssistantChat />, conversation)}
           </div>
