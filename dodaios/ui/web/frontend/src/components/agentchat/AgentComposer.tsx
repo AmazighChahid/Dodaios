@@ -53,6 +53,7 @@ import { fill, useT } from "@/i18n";
 import { attachFilePasteBridge } from "@/lib/editActions";
 import { cn } from "@/lib/utils";
 import { AgentMapSlot } from "@/kael/agentmap/AgentMapSlot"; // kael-hook: agent-map
+import { useInputHistory } from "@/kael/inputhistory/useInputHistory"; // kael-hook: input-history
 import { warmVoiceCall } from "@/lib/voiceApi";
 import "./composerPill.css";
 
@@ -271,6 +272,7 @@ export function AgentComposer({ autoFocus = false }: { autoFocus?: boolean }) {
     attachments: files.attachments, attachmentsBusy: files.analyzing > 0, onAttachmentsSent: files.clear,
     onModel: () => cardRef.current?.querySelector<HTMLButtonElement>('[data-testid="composer-model"]')?.click(),
   });
+  const inputHistory = useInputHistory(store, fieldRef); // kael-hook: input-history
   const triggers = useMemo(() => provider?.typeahead ?? [], [provider]);
   const typeahead = useComposerTypeahead(textareaRef, value, setValueState, {
     surface,
@@ -722,6 +724,7 @@ export function AgentComposer({ autoFocus = false }: { autoFocus?: boolean }) {
         if (commands.onKeyDown(ev)) return true;
         pasteRescue.onKeyDown(ev);
         if (typeahead.onKeyDown(ev)) return true;
+        if (inputHistory.onKeyDown(ev)) return true; // kael-hook: input-history
         return false;
       }}
       onPasteFiles={(e) => {
