@@ -12565,6 +12565,13 @@
       "kind_async_tool": "后台工具",
       "kind_other": "委派的智能体",
       "button_hint": "{running} 个运行中 · 共委派 {total} 个 — 打开智能体地图"
+    },
+    "kill_all": {
+      "hint": "结束 Dodaios 启动的所有 LLM 会话（聊天、任务、编码窗格）",
+      "confirm": "全部结束？",
+      "busy": "正在结束…",
+      "done": "已结束 {count} 个",
+      "failed": "结束失败"
     }
   }
 }

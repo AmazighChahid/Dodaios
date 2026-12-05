@@ -5,10 +5,16 @@ from __future__ import annotations
 from collections.abc import Callable
 from types import ModuleType
 
-from dodaios_kael.patches import agent_map, french_approval, subscription_voices
+from dodaios_kael.patches import agent_map, french_approval, kill_all, subscription_voices
+
+
+def _missions_routes(module: ModuleType) -> None:
+    agent_map.add_chat_route(module)
+    kill_all.add_kill_route(module)
+
 
 PATCHES: dict[str, Callable[[ModuleType], None]] = {
     "dodaios.plugins.realtime.openai_subscription_live": subscription_voices.apply,
     "dodaios.live.tools": french_approval.apply,
-    "dodaios.ui.web.missions_routes": agent_map.add_chat_route,
+    "dodaios.ui.web.missions_routes": _missions_routes,
 }

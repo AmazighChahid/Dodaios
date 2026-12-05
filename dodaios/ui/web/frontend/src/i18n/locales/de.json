@@ -12565,6 +12565,13 @@
       "kind_async_tool": "Hintergrund-Werkzeug",
       "kind_other": "Delegierter Agent",
       "button_hint": "{running} laufen · {total} delegiert – Agentenkarte öffnen"
+    },
+    "kill_all": {
+      "hint": "Alle von Dodaios gestarteten LLM-Sitzungen beenden (Chats, Missionen, Coding-Panes)",
+      "confirm": "Alle beenden?",
+      "busy": "Wird beendet…",
+      "done": "{count} beendet",
+      "failed": "Beenden fehlgeschlagen"
     }
   }
 }

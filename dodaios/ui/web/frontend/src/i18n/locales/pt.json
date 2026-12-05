@@ -12565,6 +12565,13 @@
       "kind_async_tool": "Ferramenta em segundo plano",
       "kind_other": "Agente delegado",
       "button_hint": "{running} em andamento · {total} delegados — abrir o mapa de agentes"
+    },
+    "kill_all": {
+      "hint": "Encerrar todas as sessões LLM iniciadas pelo Dodaios (chats, missões, painéis de código)",
+      "confirm": "Encerrar tudo?",
+      "busy": "Encerrando…",
+      "done": "{count} encerradas",
+      "failed": "Falha ao encerrar"
     }
   }
 }
