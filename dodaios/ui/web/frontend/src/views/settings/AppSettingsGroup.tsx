@@ -6,6 +6,7 @@ import { useAutostart } from "@/hooks/useAutostart";
 import { useTheme, type ThemePreference } from "@/hooks/useTheme";
 import { useEventStore } from "@/store/events";
 import { useT } from "@/i18n";
+import { RestartRow } from "@/kael/restart/RestartRow"; // kael-hook: restart
 import {
   SettingsCard,
   SettingsNote,
@@ -27,6 +28,7 @@ export function AppSettingsGroup() {
       <SettingsCard>
         <AppearanceRow />
         <AutostartRow />
+        <RestartRow /> {/* kael-hook: restart */}
       </SettingsCard>
     </SettingsSection>
   );
