@@ -1,43 +1,35 @@
 /* Phone-sized windows (see usePhoneLayout, PHONE_QUERY). Plain CSS, not @layer:
    Tailwind tree-shakes layers by class usage and these rules name no class. */
 @media (max-width: 767px) {
-  /* 100vh is the tallest the browser's toolbars ever leave, so a composer at
-     the foot of the shell sat under the address bar. dvh follows the toolbars. */
-  html,
-  body,
-  #root,
-  #root > div {
-    height: var(--kael-vh, 100dvh);
-  }
-
-  /* The page itself never scrolls: the app scrolls inside. Pinned to the visual viewport
-     (usePhoneViewport), so the keyboard or the address bar cannot push the caption away. */
-  html,
-  body {
-    position: fixed;
-    left: 0;
-    right: 0;
-    width: 100%;
+  /* The page itself never scrolls: the app scrolls inside. The body is the app's frame, as
+     tall as the visible area (usePhoneViewport) and moved by the visible area's offset with a
+     transform, so the keyboard or the address bar cannot push the caption out of sight, and
+     the fixed things inside it (caption, drawer, dialogs) ride along without being measured. */
+  html {
+    height: 100%;
     overflow: hidden;
     overscroll-behavior: none;
   }
   body {
-    top: var(--kael-vtop, 0px);
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: var(--kael-vh, 100dvh);
+    overflow: hidden;
+    overscroll-behavior: none;
+    transform: translate3d(0, var(--kael-vtop, 0px), 0);
+  }
+  #root,
+  #root > div {
+    height: 100%;
   }
 
   /* The caption is always on screen, on a ground of its own so content never reads through it. */
   [data-testid="window-caption"] {
-    top: var(--kael-vtop, 0px) !important;
     background-color: hsl(var(--background)) !important;
     border-bottom: 1px solid hsl(var(--border));
-  }
-
-  /* The drawer and its scrim follow the visible area too. */
-  [data-testid="phone-drawer"],
-  [data-testid="phone-scrim"] {
-    top: var(--kael-vtop, 0px);
-    bottom: auto;
-    height: var(--kael-vh, 100dvh);
   }
 
   /* iOS zooms the page on focus when a field's text is under 16px, and does not zoom back. */
@@ -75,5 +67,19 @@
   }
   .flex.items-center.gap-6.border-b {
     column-gap: 1rem;
+  }
+
+  /* The drawer's rail: tiles and glyphs sized for a finger (44 px is the least a tap needs). */
+  [data-testid="phone-drawer"] [data-testid="sidebar-rail"] {
+    width: 68px !important;
+  }
+  [data-testid="phone-drawer"] [data-testid="sidebar-rail"] button {
+    width: 48px;
+    height: 48px;
+    border-radius: 0.75rem;
+  }
+  [data-testid="phone-drawer"] [data-testid="sidebar-rail"] button svg {
+    width: 24px;
+    height: 24px;
   }
 }

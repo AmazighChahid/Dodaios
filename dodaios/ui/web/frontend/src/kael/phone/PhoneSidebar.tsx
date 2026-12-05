@@ -9,6 +9,8 @@ import "./phone.css";
 
 /** Share of the window the drawer may take, so the scrim always has an edge to tap. */
 const DRAWER_VIEWPORT_SHARE = 0.88;
+/** The rail's width in the drawer (phone.css): 48 px tiles with 24 px glyphs, a finger's size. */
+const PHONE_RAIL_WIDTH = 68;
 
 /**
  * The shell's sidebar, as a drawer on a phone (hook in App.tsx, in place of the
@@ -55,7 +57,7 @@ export function PhoneSidebar({ width, collapsed, seam }: { width: number; collap
     );
   }
 
-  const listWidth = Math.min(SIDEBAR_DEFAULT_WIDTH, Math.floor(window.innerWidth * DRAWER_VIEWPORT_SHARE) - SIDEBAR_RAIL_WIDTH);
+  const listWidth = Math.min(SIDEBAR_DEFAULT_WIDTH, Math.floor(window.innerWidth * DRAWER_VIEWPORT_SHARE) - PHONE_RAIL_WIDTH);
   return (
     <>
       {open && (
@@ -76,7 +78,8 @@ export function PhoneSidebar({ width, collapsed, seam }: { width: number; collap
           open ? "translate-x-0" : "invisible -translate-x-full",
         )}
       >
-        <Sidebar width={listWidth} collapsed={false} />
+        {/* The sidebar adds its own 52 px rail to this width; the drawer's rail is wider (phone.css). */}
+        <Sidebar width={listWidth + PHONE_RAIL_WIDTH - SIDEBAR_RAIL_WIDTH} collapsed={false} />
       </div>
     </>
   );

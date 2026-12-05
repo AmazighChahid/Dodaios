@@ -22,36 +22,43 @@ export function usePhoneLayout(): boolean {
 }
 
 /**
- * Pins the page to what the person actually sees, so the caption never leaves the screen.
+ * Keeps the app inside what the person actually sees, so the caption never leaves the screen.
  *
- * A phone's keyboard, address bar and rubber-band scroll move the visual viewport
- * inside the layout viewport; a `position: fixed` caption stays with the layout one
- * and slides out of sight. This publishes the visual viewport's top and height as
- * `--kael-vtop` / `--kael-vh` (phone.css lays the shell and the caption out on
- * them) and scrolls the page back to its origin whenever the browser moved it.
+ * A phone's keyboard shrinks the visual viewport and the browser may pan it inside the
+ * layout viewport. This publishes the visual viewport's height and top as `--kael-vh` /
+ * `--kael-vtop`; phone.css gives the body that height and moves it by that top with a
+ * transform (no layout), so the caption, the drawer and every dialog, all inside the body,
+ * ride along. Nothing here fights the browser's own scrolling: an event burst is folded
+ * into one write per frame, an unchanged value is not written, and the page is never
+ * scrolled back by hand (an earlier version did, and the page jumped as the keyboard opened).
  */
 export function usePhoneViewport(active: boolean): void {
   useEffect(() => {
     if (!active) return;
     const root = document.documentElement;
     const viewport = window.visualViewport;
-    const sync = () => {
-      root.style.setProperty("--kael-vh", `${Math.round(viewport?.height ?? window.innerHeight)}px`);
-      root.style.setProperty("--kael-vtop", `${Math.round(viewport?.offsetTop ?? 0)}px`);
-      if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+    let frame = 0;
+    let height = "";
+    let top = "";
+    const write = () => {
+      frame = 0;
+      const nextHeight = `${Math.round(viewport?.height ?? window.innerHeight)}px`;
+      const nextTop = `${Math.max(0, Math.round(viewport?.offsetTop ?? 0))}px`;
+      if (nextHeight !== height) root.style.setProperty("--kael-vh", (height = nextHeight));
+      if (nextTop !== top) root.style.setProperty("--kael-vtop", (top = nextTop));
     };
-    sync();
-    viewport?.addEventListener("resize", sync);
-    viewport?.addEventListener("scroll", sync);
-    window.addEventListener("resize", sync);
-    window.addEventListener("orientationchange", sync);
-    window.addEventListener("scroll", sync);
+    const schedule = () => {
+      if (frame === 0) frame = window.requestAnimationFrame(write);
+    };
+    write();
+    viewport?.addEventListener("resize", schedule);
+    viewport?.addEventListener("scroll", schedule);
+    window.addEventListener("orientationchange", schedule);
     return () => {
-      viewport?.removeEventListener("resize", sync);
-      viewport?.removeEventListener("scroll", sync);
-      window.removeEventListener("resize", sync);
-      window.removeEventListener("orientationchange", sync);
-      window.removeEventListener("scroll", sync);
+      if (frame !== 0) window.cancelAnimationFrame(frame);
+      viewport?.removeEventListener("resize", schedule);
+      viewport?.removeEventListener("scroll", schedule);
+      window.removeEventListener("orientationchange", schedule);
       root.style.removeProperty("--kael-vh");
       root.style.removeProperty("--kael-vtop");
     };

@@ -37,6 +37,8 @@ from types import ModuleType
 from typing import Any
 from urllib.parse import quote
 
+from dodaios_kael.paths import kael_file
+
 log = logging.getLogger("dodaios_kael")
 
 DEFAULT_SERVER = "https://ntfy.sh"
@@ -71,18 +73,9 @@ class Settings:
     notify_errors: bool = True
 
 
-def data_dir() -> Path:
-    env = os.environ.get("JARVIS_DATA_DIR", "").strip()
-    if env:
-        return Path(env)
-    from dodaios.core.config import DATA_DIR
-
-    return Path(DATA_DIR)
-
-
 def load_settings(path: Path | None = None) -> Settings | None:
     """The settings, or None when no topic is set (the feature stays off)."""
-    path = path or data_dir().joinpath(*SETTINGS_FILE)
+    path = path or kael_file(*SETTINGS_FILE[1:])
     raw: dict[str, Any] = {}
     if path.is_file():
         try:
