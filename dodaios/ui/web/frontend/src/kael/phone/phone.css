@@ -1,6 +1,6 @@
 /* Phone-sized windows (see usePhoneLayout, PHONE_QUERY). Plain CSS, not @layer:
    Tailwind tree-shakes layers by class usage and these rules name no class. */
-@media (max-width: 767px) {
+@media (max-width: 767px), (max-device-width: 767px) and (pointer: coarse) {
   /* The page itself never scrolls: the app scrolls inside. The body is the app's frame, as
      tall as the visible area (usePhoneViewport) and moved by the visible area's offset with a
      transform, so the keyboard or the address bar cannot push the caption out of sight, and
