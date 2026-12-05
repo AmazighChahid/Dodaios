@@ -28,6 +28,7 @@ import { folderLeaf } from "@/lib/folderPath";
 import { useHistoryPolling } from "@/hooks/useHistoryPolling";
 import { FolderCode } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CallAuroraSlot } from "@/kael/callaurora/CallAuroraSlot"; // kael-hook: call-aurora
 
 // The one-time introduction after setup (components/onboarding/conversation):
 // it shows only while the backend says it is due, else the greeting.
@@ -90,6 +91,7 @@ function CallDock({
       data-call-state={active ? state : undefined}
       data-has-composer={hasComposer ? "true" : undefined}
     >
+      <CallAuroraSlot active={active} state={state} />{/* kael-hook: call-aurora */}
       <div className="selection-text-only relative z-10">{children}</div>
     </div>
   );
