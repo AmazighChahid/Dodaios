@@ -28,6 +28,7 @@ import { folderLeaf } from "@/lib/folderPath";
 import { useHistoryPolling } from "@/hooks/useHistoryPolling";
 import { FolderCode } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AgentMapSlot } from "@/kael/agentmap/AgentMapSlot"; // kael-hook: agent-map
 
 // The one-time introduction after setup (components/onboarding/conversation):
 // it shows only while the backend says it is due, else the greeting.
@@ -419,6 +420,7 @@ function ChatStageContent() {
       <CallDock hasComposer className="call-dock selection-text-only relative w-full max-w-[720px] px-6 pb-5 pt-2">
         {!atEnd && <ScrollToEndButton onClick={jumpToEnd} testId="chat-scroll-end" />}
         {isJarvis && <CallSlot />}
+        {isJarvis && <AgentMapSlot />}{/* kael-hook: agent-map */}
         <AgentComposer />
       </CallDock>
     </div>

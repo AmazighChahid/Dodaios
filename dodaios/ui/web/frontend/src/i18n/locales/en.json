@@ -12534,5 +12534,29 @@
     "err_different_apps": "The two keys belong to two different Slack apps. Take both from the same app.",
     "err_slack_unreachable": "Slack is not reachable right now. Check the internet connection and try again.",
     "err_store_failed": "The keys could not be stored on this computer."
+  },
+  "kael": {
+    "agent_map": {
+      "title": "Agent map",
+      "subtitle_one": "{count} agent · click an agent for details",
+      "subtitle_other": "{count} agents · click an agent for details",
+      "button_one": "{count} agent",
+      "button_other": "{count} agents",
+      "main_chat": "Main chat",
+      "agent_type": "Delegated agent",
+      "background": "background",
+      "spawned_by": "Spawned by the main chat",
+      "steps": "{steps} steps · {workers} workers",
+      "progress": "Progress",
+      "result": "Result",
+      "task": "Task",
+      "still_working": "Still working — the result appears here when it finishes.",
+      "no_result": "No result was recorded.",
+      "back": "Back to the map",
+      "close": "Close",
+      "loading": "Loading the agents…",
+      "empty": "This chat has not delegated any agent yet.",
+      "load_failed": "The agents could not be loaded."
+    }
   }
 }

@@ -12534,5 +12534,29 @@
     "err_different_apps": "Die zwei Schlüssel gehören zu zwei verschiedenen Slack-Apps. Nimm beide aus derselben App.",
     "err_slack_unreachable": "Slack ist gerade nicht erreichbar. Prüfe die Internetverbindung und versuch es noch einmal.",
     "err_store_failed": "Die Schlüssel ließen sich auf diesem Computer nicht speichern."
+  },
+  "kael": {
+    "agent_map": {
+      "title": "Agentenkarte",
+      "subtitle_one": "{count} Agent · für Details auf einen Agenten klicken",
+      "subtitle_other": "{count} Agenten · für Details auf einen Agenten klicken",
+      "button_one": "{count} Agent",
+      "button_other": "{count} Agenten",
+      "main_chat": "Hauptchat",
+      "agent_type": "Delegierter Agent",
+      "background": "Hintergrund",
+      "spawned_by": "Vom Hauptchat gestartet",
+      "steps": "{steps} Schritte · {workers} Worker",
+      "progress": "Fortschritt",
+      "result": "Ergebnis",
+      "task": "Aufgabe",
+      "still_working": "Arbeitet noch – das Ergebnis erscheint hier, sobald es fertig ist.",
+      "no_result": "Es wurde kein Ergebnis gespeichert.",
+      "back": "Zurück zur Karte",
+      "close": "Schließen",
+      "loading": "Agenten werden geladen …",
+      "empty": "Dieser Chat hat noch keinen Agenten beauftragt.",
+      "load_failed": "Die Agenten konnten nicht geladen werden."
+    }
   }
 }

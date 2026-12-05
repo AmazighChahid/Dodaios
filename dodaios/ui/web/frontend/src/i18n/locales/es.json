@@ -12534,5 +12534,29 @@
     "err_different_apps": "Las dos claves son de dos apps de Slack distintas. Toma las dos de la misma app.",
     "err_slack_unreachable": "Ahora no se puede llegar a Slack. Revisa la conexión a internet e inténtalo de nuevo.",
     "err_store_failed": "No se pudieron guardar las claves en este ordenador."
+  },
+  "kael": {
+    "agent_map": {
+      "title": "Mapa de agentes",
+      "subtitle_one": "{count} agente · haz clic en un agente para ver los detalles",
+      "subtitle_other": "{count} agentes · haz clic en un agente para ver los detalles",
+      "button_one": "{count} agente",
+      "button_other": "{count} agentes",
+      "main_chat": "Chat principal",
+      "agent_type": "Agente delegado",
+      "background": "en segundo plano",
+      "spawned_by": "Iniciado por el chat principal",
+      "steps": "{steps} pasos · {workers} workers",
+      "progress": "Progreso",
+      "result": "Resultado",
+      "task": "Tarea",
+      "still_working": "Sigue trabajando: el resultado aparecerá aquí cuando termine.",
+      "no_result": "No se registró ningún resultado.",
+      "back": "Volver al mapa",
+      "close": "Cerrar",
+      "loading": "Cargando los agentes…",
+      "empty": "Este chat aún no ha delegado ningún agente.",
+      "load_failed": "No se pudieron cargar los agentes."
+    }
   }
 }

@@ -12534,5 +12534,29 @@
     "err_different_apps": "这两个密钥属于两个不同的 Slack 应用。请从同一个应用中获取。",
     "err_slack_unreachable": "现在无法连接 Slack。请检查网络连接后重试。",
     "err_store_failed": "无法在这台电脑上保存密钥。"
+  },
+  "kael": {
+    "agent_map": {
+      "title": "智能体地图",
+      "subtitle_one": "{count} 个智能体 · 点击查看详情",
+      "subtitle_other": "{count} 个智能体 · 点击查看详情",
+      "button_one": "{count} 个智能体",
+      "button_other": "{count} 个智能体",
+      "main_chat": "主对话",
+      "agent_type": "委派的智能体",
+      "background": "后台",
+      "spawned_by": "由主对话启动",
+      "steps": "{steps} 个步骤 · {workers} 个执行者",
+      "progress": "进度",
+      "result": "结果",
+      "task": "任务",
+      "still_working": "仍在工作中——完成后结果会显示在这里。",
+      "no_result": "没有记录任何结果。",
+      "back": "返回地图",
+      "close": "关闭",
+      "loading": "正在加载智能体…",
+      "empty": "此对话尚未委派任何智能体。",
+      "load_failed": "无法加载智能体。"
+    }
   }
 }
