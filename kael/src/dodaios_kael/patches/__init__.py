@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from types import ModuleType
 
-from dodaios_kael.patches import agent_map, french_approval, kill_all, ntfy, subscription_voices
+from dodaios_kael.patches import agent_map, french_approval, kill_all, ntfy, remote_files, subscription_voices
 
 
 def _missions_routes(module: ModuleType) -> None:
@@ -18,4 +18,5 @@ PATCHES: dict[str, Callable[[ModuleType], None]] = {
     "dodaios.live.tools": french_approval.apply,
     "dodaios.agent_chat.attention": ntfy.apply,
     "dodaios.ui.web.missions_routes": _missions_routes,
+    "dodaios.ui.web.agentic_ide_routes": remote_files.apply,
 }
