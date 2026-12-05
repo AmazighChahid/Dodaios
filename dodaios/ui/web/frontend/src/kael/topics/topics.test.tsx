@@ -18,7 +18,7 @@ const OVERVIEW: TopicsOverview = {
   messages: { m1: { topic_id: "t1", title: "Kitchen quote", moved: false } },
 };
 
-let openSession: ReturnType<typeof vi.fn>;
+let openSession: ReturnType<typeof vi.fn<(sessionId: string) => void>>;
 let fetchMock: ReturnType<typeof vi.fn>;
 
 function json(body: unknown) {
@@ -28,7 +28,7 @@ function json(body: unknown) {
 beforeEach(() => {
   localStorage.clear();
   useI18nStore.getState().setUi("en", { push: false });
-  openSession = vi.fn();
+  openSession = vi.fn<(sessionId: string) => void>();
   useAgentChatStore.setState({ openSession, activeSessionId: "main" });
   useTopicsStore.setState({ overview: OVERVIEW, loading: false });
   fetchMock = vi.fn((url: string) => json(String(url).includes("/move") ? { topic_id: "t2", title: "Taxes" } : OVERVIEW));
