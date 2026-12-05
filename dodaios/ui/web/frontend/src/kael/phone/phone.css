@@ -1,0 +1,24 @@
+/* Phone-sized windows (see usePhoneLayout, PHONE_QUERY). Plain CSS, not @layer:
+   Tailwind tree-shakes layers by class usage and these rules name no class. */
+@media (max-width: 767px) {
+  /* 100vh is the tallest the browser's toolbars ever leave, so a composer at
+     the foot of the shell sat under the address bar. dvh follows the toolbars. */
+  html,
+  body,
+  #root,
+  #root > div {
+    height: 100dvh;
+  }
+
+  /* iOS zooms the page on focus when a field's text is under 16px, and does not zoom back. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea:not(.xterm-helper-textarea),
+  select {
+    font-size: 16px !important;
+  }
+
+  /* Tiled layouts split the stage side by side: meaningless on a phone's width. */
+  [data-testid="layout-menu-button"] {
+    display: none !important;
+  }
+}

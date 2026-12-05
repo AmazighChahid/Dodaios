@@ -12,13 +12,13 @@ import { useSectionUrlMemory } from "@/hooks/useSectionUrlMemory";
 import { useGridSectionLayout } from "@/components/agentic/threads/openCodingThread";
 import { useSocietyWarmup } from "@/hooks/useSocietyWarmup";
 import {
-  Sidebar,
   SIDEBAR_DEFAULT_WIDTH,
   SIDEBAR_RAIL_AT_WIDTH,
   SIDEBAR_RAIL_WIDTH,
   SIDEBAR_WIDTH_STORAGE_KEY,
 } from "@/components/layout/Sidebar";
 import { PaneResizer } from "@/components/layout/PaneResizer";
+import { PhoneSidebar } from "@/kael/phone/PhoneSidebar"; // kael-hook: phone-drawer
 import { NodePeekHost } from "@/components/nodes/peek/NodePeekHost";
 import { useResizablePane } from "@/hooks/useResizablePane";
 import { TopBar } from "@/components/layout/TopBar";
@@ -328,25 +328,25 @@ export default function App() {
       <BrowserRealtimeControl controlOnly />
 
       {!sectionFullscreen && (
-        <>
-          <Sidebar
-            width={sidebar.size}
-            collapsed={navCollapsed}
-          />
-
-          {/* The seam between the sidebar's list and the main area, on every page. It lies over
-              the edge and takes no width, so the line under the caption runs through. */}
-          <PaneResizer
-            showLine={false}
-            className="z-30 -mx-[3px]"
-            orientation="vertical"
-            onPointerDown={startSidebarResize}
-            onDoubleClick={sidebar.reset}
-            onNudge={sidebar.nudge}
-            active={sidebar.isResizing}
-            title={t("sidebar.resize_hint")}
-          />
-        </>
+        // kael-hook: phone-drawer (the sidebar and its seam, a drawer on a phone)
+        <PhoneSidebar
+          width={sidebar.size}
+          collapsed={navCollapsed}
+          seam={
+            // The seam between the sidebar's list and the main area, on every page. It lies over
+            // the edge and takes no width, so the line under the caption runs through.
+            <PaneResizer
+              showLine={false}
+              className="z-30 -mx-[3px]"
+              orientation="vertical"
+              onPointerDown={startSidebarResize}
+              onDoubleClick={sidebar.reset}
+              onNudge={sidebar.nudge}
+              active={sidebar.isResizing}
+              title={t("sidebar.resize_hint")}
+            />
+          }
+        />
       )}
 
       {/*
