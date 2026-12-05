@@ -51,10 +51,10 @@ export function ClisHubView() {
   const current: AreaId = AREAS.some((a) => a.id === active) ? (active as AreaId) : "clis";
 
   return (
-    <div className="flex h-full min-h-0">
+    <div className="flex h-full min-h-0 max-md:flex-col">
       <nav
         aria-label={t("clis_view.group_label")}
-        className="flex w-[200px] shrink-0 flex-col border-r border-border px-3 py-3"
+        className="flex w-[200px] shrink-0 flex-col border-r border-border px-3 py-3 max-md:w-full max-md:border-b max-md:border-r-0"
       >
         <p className="px-2.5 pb-2 text-xs font-medium uppercase tracking-wide text-foreground-faint">
           {t("clis_view.group_label")}

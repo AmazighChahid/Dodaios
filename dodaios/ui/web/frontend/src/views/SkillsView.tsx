@@ -1179,9 +1179,9 @@ function SkillDetailPage({
             </div>
           </div>
 
-          <div className="flex min-h-[160px]">
+          <div className="flex min-h-[160px] max-md:flex-col">
             <FileTree
-              className="w-56 shrink-0 border-r border-border py-2"
+              className="w-56 shrink-0 border-r border-border py-2 max-md:w-full max-md:border-b max-md:border-r-0"
               rootLabel={data.name}
               paths={treePaths}
               openPath={openLabel}
