@@ -5,12 +5,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from types import ModuleType
 
-from dodaios_kael.patches import agent_map, french_approval, kill_all, ntfy, persistent_sessions, remote_files, subscription_voices
+from dodaios_kael.patches import agent_map, client_report, french_approval, kill_all, ntfy, persistent_sessions, remote_files, subscription_voices
 
 
 def _missions_routes(module: ModuleType) -> None:
     agent_map.add_chat_route(module)
     kill_all.add_kill_route(module)
+    client_report.add_route(module)
 
 
 PATCHES: dict[str, Callable[[ModuleType], None]] = {

@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { useEventStore } from "@/store/events";
 import { useHomeStore } from "@/store/home";
 import { useNavSidebarStore } from "@/store/navSidebar";
+import { sendClientNote } from "./reportClient";
 import { usePhoneLayout, usePhoneViewport } from "./usePhoneLayout";
 import "./phone.css";
 
@@ -27,6 +28,11 @@ const PHONE_RAIL_WIDTH = 68;
 export function PhoneSidebar({ width, collapsed, seam }: { width: number; collapsed: boolean; seam: ReactNode }) {
   const phone = usePhoneLayout();
   usePhoneViewport(phone);
+  // One note per page load, once the layout has settled: what this device really measured.
+  useEffect(() => {
+    const timer = window.setTimeout(() => void sendClientNote(), 3000);
+    return () => window.clearTimeout(timer);
+  }, []);
   const active = useEventStore((s) => s.activeSection);
   const agentChatId = useHomeStore((s) => s.agentChatId);
   const setCollapsed = useNavSidebarStore((s) => s.setCollapsed);

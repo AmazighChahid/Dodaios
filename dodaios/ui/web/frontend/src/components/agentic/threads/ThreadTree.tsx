@@ -1,3 +1,4 @@
+import { StatusDot } from "@/kael/statusdot/StatusDot"; // kael-hook: status-dot
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ArchiveRestore, Check, ChevronDown, ChevronRight, Folder, FolderOpen, FolderPlus, GitBranch, Loader2, MoreHorizontal, Pin, PinOff, Plus, SquarePen, X } from "lucide-react";
 import { AgentMark } from "@/components/agentic/AgentMark";
@@ -388,7 +389,7 @@ export function ThreadTree() {
       <span className="flex h-4 w-4 shrink-0 items-center justify-center"><TeamThreadIcon className="h-3.5 w-3.5 text-muted-foreground" /></span>
       <span className="min-w-0 flex-1 truncate">{team.title}</span>
       {team.state === "running"
-        ? <Loader2 aria-label={t("team_threads.state.running")} className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />
+        ? <StatusDot kind="working" role="img" aria-label={t("team_threads.state.running")} /> // kael-hook: status-dot
         : team.state === "needs_input"
           ? <span aria-label={t("team_threads.state.needs_input")} className="h-2 w-2 shrink-0 rounded-full bg-warning" />
           : team.state === "done"
@@ -657,7 +658,7 @@ export function ThreadTree() {
           <span className="min-w-0 flex-1 truncate">{project.name}</span>
           {projectBusy === project.id
             ? <Loader2 aria-hidden className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />
-            : !open && running > 0 && <Loader2 aria-label={fill(t("ide_threads.count_working"), { count: running })} className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />}
+            : !open && running > 0 && <StatusDot kind="working" role="img" aria-label={fill(t("ide_threads.count_working"), { count: running })} />} {/* kael-hook: status-dot */}
         </button>
         {/* Folded to no width until the row is hovered or focused, so the name has the row to itself. */}
         <div className={cn("flex shrink-0 items-center overflow-hidden", menuOpenHere ? "w-auto" : PROJECT_ACTIONS_SHOWN)}>

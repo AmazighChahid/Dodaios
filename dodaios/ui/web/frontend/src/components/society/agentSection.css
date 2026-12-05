@@ -811,12 +811,12 @@ button.as-name-pill:focus-visible {
 }
 
 .as-status[data-status="working"]::after {
-  background: hsl(var(--success));
+  background: hsl(var(--kael-working, 25 95% 53%));
   animation: as-breathe 1.6s ease-in-out infinite;
 }
 
 .as-status[data-status="unread"]::after {
-  background: hsl(var(--accent));
+  background: hsl(var(--kael-unread, 142 71% 45%));
 }
 
 /* Needs you: a ring, larger than a dot, so it reads before colour does. */

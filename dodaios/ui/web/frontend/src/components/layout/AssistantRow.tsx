@@ -1,4 +1,5 @@
 import { Loader2 } from "lucide-react";
+import { StatusDot } from "@/kael/statusdot/StatusDot"; // kael-hook: status-dot
 
 import { PetMark } from "@/components/pets/PetMark";
 import { RAIL_BUTTON, RAIL_BUTTON_ON } from "@/components/layout/railStyles";
@@ -77,12 +78,10 @@ export function AssistantRow({ railed = false }: { railed?: boolean }) {
     </span>
   );
   const mark = activity === "working" ? (
-    <Loader2 role="img" aria-label={activityLabel} data-testid="assistant-activity" data-activity="working"
-      className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />
+    <StatusDot kind="working" role="img" aria-label={activityLabel} data-testid="assistant-activity" data-activity="working" />
   ) : activity === "unseen" ? (
-    <span role="img" aria-label={activityLabel} title={activityLabel} data-testid="assistant-activity" data-activity="unseen"
-      className="h-2 w-2 shrink-0 rounded-full bg-accent" />
-  ) : null;
+    <StatusDot kind="unseen" role="img" aria-label={activityLabel} title={activityLabel} data-testid="assistant-activity" data-activity="unseen" />
+  ) : null; // kael-hook: status-dot
 
   if (railed) {
     return (

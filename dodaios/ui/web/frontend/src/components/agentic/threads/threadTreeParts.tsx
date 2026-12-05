@@ -1,5 +1,6 @@
+import { StatusDot } from "@/kael/statusdot/StatusDot"; // kael-hook: status-dot
 import type { DragEvent, ReactNode } from "react";
-import { Loader2, MessageCircleQuestion, ShieldQuestion } from "lucide-react";
+import { MessageCircleQuestion, ShieldQuestion } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useT } from "@/i18n";
 import type { ThreadStatus } from "./threadModel";
@@ -46,10 +47,10 @@ export function StatusMark({ status }: { status: ThreadStatus }) {
     </span>;
   }
   if (status === "running") {
-    return <Loader2 role="img" aria-label={t("ide_threads.sub_status_running")} data-status="running" className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />;
+    return <StatusDot kind="working" role="img" aria-label={t("ide_threads.sub_status_running")} data-status="running" />; // kael-hook: status-dot
   }
   if (status === "unseen") {
-    return <span role="img" aria-label={t("ide_threads.new_activity")} title={t("ide_threads.new_activity")} data-status="unseen" className="h-2 w-2 shrink-0 rounded-full bg-accent" />;
+    return <StatusDot kind="unseen" role="img" aria-label={t("ide_threads.new_activity")} title={t("ide_threads.new_activity")} data-status="unseen" />; // kael-hook: status-dot
   }
   return null;
 }
