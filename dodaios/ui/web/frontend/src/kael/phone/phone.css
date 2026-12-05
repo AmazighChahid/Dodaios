@@ -7,7 +7,37 @@
   body,
   #root,
   #root > div {
-    height: 100dvh;
+    height: var(--kael-vh, 100dvh);
+  }
+
+  /* The page itself never scrolls: the app scrolls inside. Pinned to the visual viewport
+     (usePhoneViewport), so the keyboard or the address bar cannot push the caption away. */
+  html,
+  body {
+    position: fixed;
+    left: 0;
+    right: 0;
+    width: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  body {
+    top: var(--kael-vtop, 0px);
+  }
+
+  /* The caption is always on screen, on a ground of its own so content never reads through it. */
+  [data-testid="window-caption"] {
+    top: var(--kael-vtop, 0px) !important;
+    background-color: hsl(var(--background)) !important;
+    border-bottom: 1px solid hsl(var(--border));
+  }
+
+  /* The drawer and its scrim follow the visible area too. */
+  [data-testid="phone-drawer"],
+  [data-testid="phone-scrim"] {
+    top: var(--kael-vtop, 0px);
+    bottom: auto;
+    height: var(--kael-vh, 100dvh);
   }
 
   /* iOS zooms the page on focus when a field's text is under 16px, and does not zoom back. */

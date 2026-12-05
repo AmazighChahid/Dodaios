@@ -16,7 +16,7 @@ the file's topic.
     token = ""                        # Bearer token for a protected topic
     min_seconds = 15                  # shorter turns stay quiet
     include_title = false             # put the chat's title in the note (it leaves the machine)
-    click_url = ""                    # opened by a tap on the note
+    click_url = ""                    # the app's address; a tap opens the chat that finished
     language = "fr"                   # fr | en
     notify_errors = true              # also tell when a turn ended in error
 
@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 from typing import Any
+from urllib.parse import quote
 
 log = logging.getLogger("dodaios_kael")
 
@@ -103,6 +104,16 @@ def load_settings(path: Path | None = None) -> Settings | None:
         language=language if language in TEXTS else "fr",
         notify_errors=bool(raw.get("notify_errors", True)),
     )
+
+
+def agent_of(session_id: str) -> str | None:
+    """The agent a ``society:`` chat belongs to (None for the assistant's own chat)."""
+    try:
+        from dodaios.society.surface import agent_id_of
+
+        return agent_id_of(session_id)
+    except Exception:  # noqa: BLE001 — a link to the front page is still a link
+        return None
 
 
 def format_duration(seconds: float) -> str:
@@ -191,9 +202,19 @@ class NtfyNotifier:
             "tags": ["white_check_mark" if outcome == "done" else "warning"],
             "priority": 3 if outcome == "done" else 4,
         }
-        if self.settings.click_url:
-            note["click"] = self.settings.click_url
+        link = self.chat_link(session_id)
+        if link:
+            note["click"] = link
         return note
+
+    def chat_link(self, session_id: str) -> str:
+        """The address that opens the chat: the front page, on the agent's chat when it is one."""
+        base = self.settings.click_url.rstrip("/")
+        if not base:
+            return ""
+        link = f"{base}/?view=chats"
+        agent = agent_of(session_id)
+        return f"{link}&agent={quote(agent, safe='')}" if agent else link
 
     def _chat_title(self, session_id: str) -> str:
         try:

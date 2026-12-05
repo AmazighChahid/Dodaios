@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { useEventStore } from "@/store/events";
 import { useHomeStore } from "@/store/home";
 import { useNavSidebarStore } from "@/store/navSidebar";
-import { usePhoneLayout } from "./usePhoneLayout";
+import { usePhoneLayout, usePhoneViewport } from "./usePhoneLayout";
 import "./phone.css";
 
 /** Share of the window the drawer may take, so the scrim always has an edge to tap. */
@@ -24,6 +24,7 @@ const DRAWER_VIEWPORT_SHARE = 0.88;
  */
 export function PhoneSidebar({ width, collapsed, seam }: { width: number; collapsed: boolean; seam: ReactNode }) {
   const phone = usePhoneLayout();
+  usePhoneViewport(phone);
   const active = useEventStore((s) => s.activeSection);
   const agentChatId = useHomeStore((s) => s.agentChatId);
   const setCollapsed = useNavSidebarStore((s) => s.setCollapsed);

@@ -99,3 +99,16 @@ describe("PhoneSidebar", () => {
     expect(useNavSidebarStore.getState().collapsed).toBe(false);
   });
 });
+
+describe("usePhoneViewport", () => {
+  it("publishes the visible area for the shell and the caption, and clears it after", async () => {
+    const { renderHook } = await import("@testing-library/react");
+    const { usePhoneViewport } = await import("./usePhoneLayout");
+    const hook = renderHook(({ on }) => usePhoneViewport(on), { initialProps: { on: true } });
+    const root = document.documentElement;
+    expect(root.style.getPropertyValue("--kael-vh")).toMatch(/^\d+px$/);
+    expect(root.style.getPropertyValue("--kael-vtop")).toBe("0px");
+    hook.rerender({ on: false });
+    expect(root.style.getPropertyValue("--kael-vh")).toBe("");
+  });
+});

@@ -19,6 +19,7 @@ import {
 } from "@/components/layout/Sidebar";
 import { PaneResizer } from "@/components/layout/PaneResizer";
 import { PhoneSidebar } from "@/kael/phone/PhoneSidebar"; // kael-hook: phone-drawer
+import { useChatDeepLink } from "@/kael/deeplink/useChatDeepLink"; // kael-hook: chat-deeplink
 import { NodePeekHost } from "@/components/nodes/peek/NodePeekHost";
 import { useResizablePane } from "@/hooks/useResizablePane";
 import { TopBar } from "@/components/layout/TopBar";
@@ -190,6 +191,7 @@ export default function App() {
    * reload carries over. See hooks/useSectionUrlMemory.
    */
   useSectionUrlMemory();
+  useChatDeepLink(); // kael-hook: chat-deeplink
   // The grid's own section id (an older link, a reload on the grid) shows the grid.
   useGridSectionLayout();
   // The Agents section opens with its roster and teams already loaded.

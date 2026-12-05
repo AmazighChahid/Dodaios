@@ -57,8 +57,16 @@ def test_a_finished_typed_turn_sends_one_note_without_the_chat_title() -> None:
     assert note["topic"] == "t0p1c"
     assert note["title"] == "Chat terminé"
     assert note["message"] == "Terminé en 1 min 30 s."
-    assert note["click"] == "https://dodaios.example"
+    assert note["click"] == "https://dodaios.example/?view=chats"
     assert "Budget" not in str(note)
+
+
+def test_the_tap_opens_the_chat_that_finished() -> None:
+    notifier = ntfy.NtfyNotifier(ntfy.Settings(topic="t", click_url="https://dodaios.example/"))
+    assert notifier.chat_link("chat-1") == "https://dodaios.example/?view=chats"
+    assert notifier.chat_link("society:researcher") == "https://dodaios.example/?view=chats&agent=researcher"
+    assert notifier.chat_link("society:researcher:routine:t1:r1") == "https://dodaios.example/?view=chats&agent=researcher"
+    assert ntfy.NtfyNotifier(ntfy.Settings(topic="t")).chat_link("chat-1") == ""
 
 
 def test_the_chat_title_is_sent_only_when_asked() -> None:
