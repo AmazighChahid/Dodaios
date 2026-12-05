@@ -52,6 +52,7 @@ import { useVoiceModeSwitch } from "@/components/home/assistantStatus";
 import { fill, useT } from "@/i18n";
 import { attachFilePasteBridge } from "@/lib/editActions";
 import { cn } from "@/lib/utils";
+import { AgentMapSlot } from "@/kael/agentmap/AgentMapSlot"; // kael-hook: agent-map
 import { warmVoiceCall } from "@/lib/voiceApi";
 import "./composerPill.css";
 
@@ -962,6 +963,7 @@ export function AgentComposer({ autoFocus = false }: { autoFocus?: boolean }) {
                     />
                   </span>
                 )}
+                <AgentMapSlot />{/* kael-hook: agent-map */}
               </div>
             </div>
             <div className="composer-chat-trail">

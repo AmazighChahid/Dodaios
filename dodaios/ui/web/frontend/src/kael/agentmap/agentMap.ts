@@ -1,127 +1,104 @@
 /**
- * The agent map's data: the missions one chat delegated, each reduced to what
- * a card and its detail page show (state, time, tokens, models, result).
+ * The agent map's data: the work one chat delegated (coding agents, missions,
+ * team agents...), read from the jobs ledger by the Kael route and reduced to
+ * what a card and its detail page show.
  */
 import type { SubagentStatus } from "@/components/agentchat/reduce";
-import type {
-  EventEnvelope,
-  MissionApproved,
-  MissionDetail,
-  MissionFailed,
-  MissionPlanReady,
-  MissionState,
-  MissionSummary,
-  WorkerDraftReady,
-  WorkerProgress,
-  WorkerSpawned,
-} from "@/types/missions";
+
+/** One delegated job as the Kael route returns it. */
+export interface ChatAgentJob {
+  id: string;
+  kind: string;
+  title: string;
+  state: string;
+  status: string;
+  progress: string;
+  summary: string;
+  error: string;
+  cost_usd: number | null;
+  created_ms: number;
+  updated_ms: number;
+  /** The agent chat the job started, "" when it has none. */
+  thread: string;
+  tokens: number | null;
+  models: string[];
+}
+
+export interface ChatAgentsResponse {
+  agents: ChatAgentJob[];
+}
 
 /** One delegated agent as the map draws it. */
 export interface AgentMapNode {
   id: string;
+  kind: string;
   title: string;
-  prompt: string;
+  task: string;
   status: SubagentStatus;
-  state: MissionState;
   startedMs: number;
-  /** Null while the mission runs. */
+  /** Null while the work runs. */
   endedMs: number | null;
-  /** Null until a worker reported its usage. */
   tokens: number | null;
-  /** "codex gpt-5.5", one per distinct worker CLI and model. */
   models: string[];
-  workers: number;
-  steps: number;
-  /** The latest progress note a worker sent. */
+  /** What the work reports while it runs. */
   activity: string;
-  /** Why it failed, when it did. */
+  result: string;
   failure: string;
+  thread: string;
 }
 
-export interface ChatMissionsResponse {
-  missions: MissionSummary[];
-  total: number;
+/** Query key of one chat's delegated agents. */
+export function chatAgentsQueryKey(sessionId: string | null) {
+  return ["kael", "agent-map", sessionId] as const;
 }
 
-/** Query key of one chat's missions. */
-export function chatMissionsQueryKey(sessionId: string | null) {
-  return ["missions", "chat", sessionId] as const;
-}
-
-/** The missions a chat delegated, newest first. */
-export async function fetchChatMissions(sessionId: string): Promise<ChatMissionsResponse> {
-  const res = await fetch(`/api/missions/kael/chat/${encodeURIComponent(sessionId)}`);
+/** The work a chat delegated, newest first. */
+export async function fetchChatAgents(sessionId: string): Promise<ChatAgentsResponse> {
+  const res = await fetch(`/api/missions/kael/agents/${encodeURIComponent(sessionId)}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
 
-const STATUS: Record<MissionState, SubagentStatus> = {
-  PENDING: "running",
-  RUNNING: "running",
-  CRITIQUING: "running",
-  LOOPING: "running",
-  WAITING_CAPACITY: "running",
-  APPROVED: "done",
-  FAILED: "failed",
-  TIMED_OUT: "failed",
-  CANCELLED: "stopped",
+const STATUS: Record<string, SubagentStatus> = {
+  queued: "running",
+  running: "running",
+  blocked: "running",
+  done: "done",
+  failed: "failed",
+  interrupted: "stopped",
+  cancelled: "stopped",
 };
 
-export function missionStatus(state: MissionState): SubagentStatus {
+/** Ledger state to the card's mark; an unknown state counts as still working. */
+export function jobStatus(state: string): SubagentStatus {
   return STATUS[state] ?? "running";
 }
 
-/** The first meaningful line of a mission prompt, kept short for a card. */
-export function missionTitle(prompt: string, max = 80): string {
-  const line = prompt
+/** The card's title: the delegated task's first line, without its agent prefix, kept short. */
+export function jobTitle(title: string, max = 80): string {
+  const line = title
     .split(/\r?\n/)
-    .map((part) => part.replace(/^(task|aufgabe)\s*:\s*/i, "").replace(/^[#>*\-\s]+/, "").trim())
+    .map((part) => part.replace(/^[\w .-]{1,24}:\s+/, "").replace(/^(question to answer|task)\s*:\s*/i, "").trim())
     .find(Boolean) ?? "";
   return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
 }
 
-function payloads<T extends EventEnvelope["payload"]>(events: EventEnvelope[], type: T["event_type"]): T[] {
-  return events.filter((event) => event.payload.event_type === type).map((event) => event.payload as T);
-}
-
-/** Tokens spent: the approved total, else each worker's latest report summed. */
-function spentTokens(events: EventEnvelope[]): number | null {
-  const approved = payloads<MissionApproved>(events, "MissionApproved").at(-1);
-  if (approved && approved.tokens_used > 0) return approved.tokens_used;
-  const perWorker = new Map<string, number>();
-  for (const progress of payloads<WorkerProgress>(events, "WorkerProgress")) {
-    perWorker.set(progress.worker_id, Math.max(perWorker.get(progress.worker_id) ?? 0, progress.tokens_so_far));
-  }
-  for (const draft of payloads<WorkerDraftReady>(events, "WorkerDraftReady")) {
-    perWorker.set(draft.worker_id, Math.max(perWorker.get(draft.worker_id) ?? 0, draft.tokens_used));
-  }
-  const total = [...perWorker.values()].reduce((sum, value) => sum + value, 0);
-  return total > 0 ? total : null;
-}
-
-/** A mission as the map shows it; `detail` adds workers, tokens and progress once loaded. */
-export function agentMapNode(summary: MissionSummary, detail?: MissionDetail | null): AgentMapNode {
-  const mission = detail?.mission ?? summary;
-  const events = detail?.events ?? [];
-  const status = missionStatus(mission.state);
-  const spawned = payloads<WorkerSpawned>(events, "WorkerSpawned");
-  const plan = payloads<MissionPlanReady>(events, "MissionPlanReady").at(-1);
-  const failed = payloads<MissionFailed>(events, "MissionFailed").at(-1);
-  const notes = payloads<WorkerProgress>(events, "WorkerProgress").map((progress) => progress.note ?? "").filter(Boolean);
+export function agentMapNode(job: ChatAgentJob): AgentMapNode {
+  const status = jobStatus(job.state);
   return {
-    id: mission.id,
-    title: missionTitle(mission.prompt) || mission.id.slice(0, 8),
-    prompt: mission.prompt,
+    id: job.id,
+    kind: job.kind,
+    title: jobTitle(job.title) || job.id,
+    task: job.title,
     status,
-    state: mission.state,
-    startedMs: mission.created_ms,
-    endedMs: status === "running" ? null : (mission.updated_ms ?? summary.updated_ms ?? null),
-    tokens: spentTokens(events),
-    models: [...new Set(spawned.map((worker) => [worker.cli, worker.model].filter(Boolean).join(" ")))],
-    workers: new Set(spawned.map((worker) => worker.worker_id)).size,
-    steps: plan ? plan.plan.length || plan.n_workers : 0,
-    activity: notes.at(-1) ?? "",
-    failure: failed ? (failed.error_detail || failed.reason) : "",
+    startedMs: job.created_ms,
+    endedMs: status === "running" ? null : job.updated_ms,
+    tokens: job.tokens && job.tokens > 0 ? job.tokens : null,
+    models: job.models,
+    activity: job.progress || job.status,
+    result: job.summary,
+    failure: job.error,
+    thread: job.thread,
   };
 }
 

@@ -12543,10 +12543,8 @@
       "button_one": "{count} 个智能体",
       "button_other": "{count} 个智能体",
       "main_chat": "主对话",
-      "agent_type": "委派的智能体",
       "background": "后台",
       "spawned_by": "由主对话启动",
-      "steps": "{steps} 个步骤 · {workers} 个执行者",
       "progress": "进度",
       "result": "结果",
       "task": "任务",
@@ -12556,7 +12554,17 @@
       "close": "关闭",
       "loading": "正在加载智能体…",
       "empty": "此对话尚未委派任何智能体。",
-      "load_failed": "无法加载智能体。"
+      "load_failed": "无法加载智能体。",
+      "open_thread": "打开其对话",
+      "kind_ide_submission": "编程智能体",
+      "kind_mission": "任务",
+      "kind_society_assignment": "团队智能体",
+      "kind_team_thread": "团队线程",
+      "kind_artifact": "构建",
+      "kind_routine": "例行任务",
+      "kind_async_tool": "后台工具",
+      "kind_other": "委派的智能体",
+      "button_hint": "{running} 个运行中 · 共委派 {total} 个 — 打开智能体地图"
     }
   }
 }

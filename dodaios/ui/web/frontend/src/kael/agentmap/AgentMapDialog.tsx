@@ -1,52 +1,50 @@
 import { useEffect, useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { useQueries, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Network, X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, SquareArrowOutUpRight, X } from "lucide-react";
 import { ChatMarkdown } from "@/components/agentchat/ChatMarkdown";
 import { traceDuration } from "@/components/agentchat/traceEntries";
 import { SubagentMark } from "@/components/agentic/threads/ThreadSubagents";
 import { shortCount } from "@/components/agentic/threads/subagents";
-import { fetchMissionDetail, fetchMissionResult } from "@/components/missions/api";
+import { openCodingThread } from "@/components/agentic/threads/openCodingThread";
 import { fill, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import {
   agentMapNode,
-  chatMissionsQueryKey,
-  fetchChatMissions,
-  missionStatus,
+  chatAgentsQueryKey,
+  fetchChatAgents,
+  jobStatus,
   nodeDurationMs,
   runningCount,
   type AgentMapNode,
+  type ChatAgentJob,
+  type ChatAgentsResponse,
 } from "./agentMap";
 
 /**
  * The agents a chat delegated, drawn as a map: the chat on the left, one card
  * per delegated agent on the right with its state, time and tokens, and a
- * detail page per agent with its task and result. Fed by the missions API,
- * polled while any agent still works.
+ * detail page per agent with its task, result and a way into its own chat.
+ * Fed by the Kael route over the jobs ledger, polled while any agent works.
  */
 
 const POLL_MS = 3000;
 
-/** The chat's delegated agents; `withDetails` loads each one's workers and usage. */
-export function useChatAgents(sessionId: string | null, withDetails: boolean) {
+/** The rows of an answer, none when it is not the route's shape (an old server). */
+function agentsOf(data: ChatAgentsResponse | undefined): ChatAgentJob[] {
+  return Array.isArray(data?.agents) ? data.agents : [];
+}
+
+/** The chat's delegated agents, polled fast while one works. */
+export function useChatAgents(sessionId: string | null) {
   const list = useQuery({
-    queryKey: chatMissionsQueryKey(sessionId),
-    queryFn: () => fetchChatMissions(sessionId as string),
+    queryKey: chatAgentsQueryKey(sessionId),
+    queryFn: () => fetchChatAgents(sessionId as string),
     enabled: Boolean(sessionId),
     refetchInterval: (query) =>
-      query.state.data?.missions.some((mission) => missionStatus(mission.state) === "running") ? POLL_MS : POLL_MS * 5,
+      agentsOf(query.state.data).some((job) => jobStatus(job.state) === "running") ? POLL_MS : POLL_MS * 5,
   });
-  const missions = useMemo(() => list.data?.missions ?? [], [list.data]);
-  const details = useQueries({
-    queries: missions.map((mission) => ({
-      queryKey: ["missions", "detail", mission.id],
-      queryFn: () => fetchMissionDetail(mission.id),
-      enabled: withDetails,
-      refetchInterval: missionStatus(mission.state) === "running" ? POLL_MS : false,
-    })),
-  });
-  const nodes = missions.map((mission, index) => agentMapNode(mission, details[index]?.data ?? null));
+  const nodes = useMemo(() => agentsOf(list.data).map(agentMapNode), [list.data]);
   return { nodes, loading: list.isLoading, error: list.isError };
 }
 
@@ -66,6 +64,12 @@ function nodeMeta(node: AgentMapNode, now: number, t: (key: string) => string): 
   const parts = [traceDuration(nodeDurationMs(node, now))];
   if (node.tokens) parts.push(fill(t("ide_threads.tokens"), { count: shortCount(node.tokens) }));
   return parts.join(" · ");
+}
+
+/** "kael.agent_map.kind_ide_submission"; unknown kinds read as a plain agent. */
+const KINDS = new Set(["ide_submission", "mission", "society_assignment", "team_thread", "artifact", "routine", "async_tool"]);
+function kindKey(kind: string): string {
+  return `kael.agent_map.kind_${KINDS.has(kind) ? kind : "other"}`;
 }
 
 const STATUS_WORD = {
@@ -130,16 +134,11 @@ function Section({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-function AgentDetail({ node, now, onBack }: { node: AgentMapNode; now: number; onBack: () => void }) {
+function AgentDetail({ node, now, onBack, onOpenThread }: { node: AgentMapNode; now: number; onBack: () => void; onOpenThread: (thread: string) => void }) {
   const t = useT();
   const ended = node.status !== "running";
-  const result = useQuery({
-    queryKey: ["missions", "result", node.id],
-    queryFn: () => fetchMissionResult(node.id),
-    enabled: ended,
-  });
-  const facts = [t(STATUS_WORD[node.status]), t("kael.agent_map.agent_type"), ...node.models, t("kael.agent_map.background")];
-  const summary = result.data?.summary || result.data?.reason || node.failure;
+  const facts = [t(STATUS_WORD[node.status]), t(kindKey(node.kind)), ...node.models, t("kael.agent_map.background")];
+  const result = node.result || node.failure;
   return (
     <div className="flex min-h-0 flex-col gap-4" data-testid="agent-map-detail">
       <header className="flex min-w-0 items-center gap-2">
@@ -152,13 +151,23 @@ function AgentDetail({ node, now, onBack }: { node: AgentMapNode; now: number; o
           <ArrowLeft aria-hidden className="h-4 w-4" />
         </button>
         <SubagentMark status={node.status} />
-        <h2 className="truncate text-base font-semibold text-foreground">{node.title}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-foreground">{node.title}</h2>
+        {node.thread && (
+          <button
+            type="button"
+            onClick={() => onOpenThread(node.thread)}
+            data-testid="agent-map-open-thread"
+            className="flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          >
+            <SquareArrowOutUpRight aria-hidden className="h-3.5 w-3.5" />
+            {t("kael.agent_map.open_thread")}
+          </button>
+        )}
       </header>
       <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
         <span>{facts.join(" · ")}</span>
         <span>{t("kael.agent_map.spawned_by")}</span>
         <span className="tabular-nums">{nodeMeta(node, now, t)}</span>
-        {node.steps > 0 && <span>{fill(t("kael.agent_map.steps"), { steps: node.steps, workers: node.workers })}</span>}
       </div>
       {!ended && node.activity && (
         <Section label={t("kael.agent_map.progress")}>
@@ -166,14 +175,14 @@ function AgentDetail({ node, now, onBack }: { node: AgentMapNode; now: number; o
         </Section>
       )}
       <Section label={t("kael.agent_map.result")}>
-        {ended && summary ? (
-          <ChatMarkdown text={summary} className="text-sm text-foreground" />
+        {ended && result ? (
+          <ChatMarkdown text={result} className="text-sm text-foreground" />
         ) : (
           <p className="text-sm text-muted-foreground">{t(ended ? "kael.agent_map.no_result" : "kael.agent_map.still_working")}</p>
         )}
       </Section>
       <Section label={t("kael.agent_map.task")}>
-        <p className="whitespace-pre-wrap text-sm text-muted-foreground">{node.prompt}</p>
+        <p className="whitespace-pre-wrap text-sm text-muted-foreground">{node.task}</p>
       </Section>
     </div>
   );
@@ -191,7 +200,7 @@ export function AgentMapDialog({
   chatTitle: string;
 }) {
   const t = useT();
-  const { nodes, loading, error } = useChatAgents(sessionId, open);
+  const { nodes, loading, error } = useChatAgents(sessionId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const now = useNow(open && runningCount(nodes) > 0);
   const selected = nodes.find((node) => node.id === selectedId) ?? null;
@@ -234,7 +243,15 @@ export function AgentMapDialog({
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
             {selected ? (
-              <AgentDetail node={selected} now={now} onBack={() => setSelectedId(null)} />
+              <AgentDetail
+                node={selected}
+                now={now}
+                onBack={() => setSelectedId(null)}
+                onOpenThread={(thread) => {
+                  onOpenChange(false);
+                  openCodingThread(thread);
+                }}
+              />
             ) : nodes.length ? (
               <AgentTree nodes={nodes} now={now} chatTitle={chatTitle} onOpen={setSelectedId} />
             ) : (
@@ -250,30 +267,33 @@ export function AgentMapDialog({
 }
 
 /**
- * The way into the map from a chat: "2 agents", with a spinner while one
- * works. Absent until the chat delegated something.
+ * The way into the map, in the composer's control row like the coding IDEs:
+ * "● 3 agents", green while some work, counting the running ones (all of them
+ * once everything ended). Absent until the chat delegated something.
  */
 export function AgentMapButton({ sessionId, chatTitle, className }: { sessionId: string | null; chatTitle: string; className?: string }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const { nodes } = useChatAgents(sessionId, false);
+  const { nodes } = useChatAgents(sessionId);
   if (!nodes.length) return null;
   const busy = runningCount(nodes);
+  const count = busy || nodes.length;
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
         data-testid="agent-map-button"
+        title={fill(t("kael.agent_map.button_hint"), { running: busy, total: nodes.length })}
         className={cn(
-          "flex h-7 items-center gap-1.5 rounded-full border border-border-strong bg-card px-3 text-xs text-muted-foreground shadow-float",
-          "transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong",
+          "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-secondary/70 px-2.5 text-sm font-medium text-foreground/80",
+          "transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
           className,
         )}
       >
-        {busy ? <SubagentMark status="running" className="h-3 w-3" /> : <Network aria-hidden className="h-3 w-3" />}
+        <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", busy ? "bg-success" : "bg-muted-foreground/50")} />
         <span className="tabular-nums">
-          {fill(t(nodes.length === 1 ? "kael.agent_map.button_one" : "kael.agent_map.button_other"), { count: nodes.length })}
+          {fill(t(count === 1 ? "kael.agent_map.button_one" : "kael.agent_map.button_other"), { count })}
         </span>
       </button>
       <AgentMapDialog open={open} onOpenChange={setOpen} sessionId={sessionId} chatTitle={chatTitle} />

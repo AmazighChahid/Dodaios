@@ -12543,10 +12543,8 @@
       "button_one": "{count} agent",
       "button_other": "{count} agents",
       "main_chat": "Main chat",
-      "agent_type": "Delegated agent",
       "background": "background",
       "spawned_by": "Spawned by the main chat",
-      "steps": "{steps} steps · {workers} workers",
       "progress": "Progress",
       "result": "Result",
       "task": "Task",
@@ -12556,7 +12554,17 @@
       "close": "Close",
       "loading": "Loading the agents…",
       "empty": "This chat has not delegated any agent yet.",
-      "load_failed": "The agents could not be loaded."
+      "load_failed": "The agents could not be loaded.",
+      "open_thread": "Open its chat",
+      "kind_ide_submission": "Coding agent",
+      "kind_mission": "Mission",
+      "kind_society_assignment": "Team agent",
+      "kind_team_thread": "Team thread",
+      "kind_artifact": "Build",
+      "kind_routine": "Routine",
+      "kind_async_tool": "Background tool",
+      "kind_other": "Delegated agent",
+      "button_hint": "{running} running · {total} delegated — open the agent map"
     }
   }
 }

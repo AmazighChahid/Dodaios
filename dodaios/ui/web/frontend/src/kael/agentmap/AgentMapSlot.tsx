@@ -1,12 +1,18 @@
+import { useContext } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
 import { useAgentChat } from "@/components/agentchat/AgentChatStoreContext";
 import { AgentMapButton } from "./AgentMapDialog";
 
 /**
- * The agent map's place in the chat dock (hook in components/home/ChatStage.tsx):
- * reads the open chat itself, so the upstream file only mounts this component.
+ * The agent map's place in the assistant's composer, next to the model picker
+ * (hook in components/agentchat/AgentComposer.tsx): reads the open chat
+ * itself, so the upstream file only mounts this component. Renders nothing
+ * where no query client is mounted (a composer drawn alone, in tests).
  */
 export function AgentMapSlot() {
+  const client = useContext(QueryClientContext);
   const sessionId = useAgentChat((s) => s.activeSessionId);
   const title = useAgentChat((s) => s.activeSession?.title ?? "");
-  return <AgentMapButton sessionId={sessionId} chatTitle={title} className="absolute -top-3 right-6 z-10" />;
+  if (!client) return null;
+  return <AgentMapButton sessionId={sessionId} chatTitle={title} />;
 }

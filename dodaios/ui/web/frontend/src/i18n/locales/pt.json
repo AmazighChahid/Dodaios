@@ -12543,10 +12543,8 @@
       "button_one": "{count} agente",
       "button_other": "{count} agentes",
       "main_chat": "Chat principal",
-      "agent_type": "Agente delegado",
       "background": "em segundo plano",
       "spawned_by": "Iniciado pelo chat principal",
-      "steps": "{steps} etapas · {workers} workers",
       "progress": "Progresso",
       "result": "Resultado",
       "task": "Tarefa",
@@ -12556,7 +12554,17 @@
       "close": "Fechar",
       "loading": "Carregando os agentes…",
       "empty": "Este chat ainda não delegou nenhum agente.",
-      "load_failed": "Não foi possível carregar os agentes."
+      "load_failed": "Não foi possível carregar os agentes.",
+      "open_thread": "Abrir o chat",
+      "kind_ide_submission": "Agente de código",
+      "kind_mission": "Missão",
+      "kind_society_assignment": "Agente da equipe",
+      "kind_team_thread": "Thread da equipe",
+      "kind_artifact": "Criação",
+      "kind_routine": "Rotina",
+      "kind_async_tool": "Ferramenta em segundo plano",
+      "kind_other": "Agente delegado",
+      "button_hint": "{running} em andamento · {total} delegados — abrir o mapa de agentes"
     }
   }
 }

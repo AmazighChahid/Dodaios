@@ -12543,10 +12543,8 @@
       "button_one": "{count} Agent",
       "button_other": "{count} Agenten",
       "main_chat": "Hauptchat",
-      "agent_type": "Delegierter Agent",
       "background": "Hintergrund",
       "spawned_by": "Vom Hauptchat gestartet",
-      "steps": "{steps} Schritte · {workers} Worker",
       "progress": "Fortschritt",
       "result": "Ergebnis",
       "task": "Aufgabe",
@@ -12556,7 +12554,17 @@
       "close": "Schließen",
       "loading": "Agenten werden geladen …",
       "empty": "Dieser Chat hat noch keinen Agenten beauftragt.",
-      "load_failed": "Die Agenten konnten nicht geladen werden."
+      "load_failed": "Die Agenten konnten nicht geladen werden.",
+      "open_thread": "Chat öffnen",
+      "kind_ide_submission": "Coding-Agent",
+      "kind_mission": "Mission",
+      "kind_society_assignment": "Team-Agent",
+      "kind_team_thread": "Team-Thread",
+      "kind_artifact": "Erstellung",
+      "kind_routine": "Routine",
+      "kind_async_tool": "Hintergrund-Werkzeug",
+      "kind_other": "Delegierter Agent",
+      "button_hint": "{running} laufen · {total} delegiert – Agentenkarte öffnen"
     }
   }
 }
