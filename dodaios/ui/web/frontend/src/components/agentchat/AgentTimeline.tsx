@@ -44,6 +44,7 @@ import { useT } from "@/i18n";
 import { societyResultHeadline, societyResultText } from "@/lib/skipReasons";
 import { cn } from "@/lib/utils";
 import { isTopicNotice, TopicNotice } from "@/kael/topics/TopicNotice"; // kael-hook: topics
+import { topicEdge } from "@/kael/topics/TopicEdge"; // kael-hook: topics
 
 /** Shared transcript shell; the work trace owns all execution presentation. */
 export function AgentTimeline({
@@ -189,7 +190,7 @@ export function AgentTimeline({
     <PictureDisplayContext.Provider value={pictures}>
       {rows.map((drawn) => {
         const stamp = stamps?.get(drawn.id);
-        const node = drawn.item ? renderItem(drawn.item) : renderRow(drawn.row);
+        const node = topicEdge(drawn, drawn.item ? renderItem(drawn.item) : renderRow(drawn.row)); // kael-hook: topics
         return stamp ? (
           <Fragment key={drawn.id}>
             <div className="flex justify-center pt-2" data-testid="agent-time-stamp" aria-hidden>

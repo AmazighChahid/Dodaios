@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
-import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
+import { useEffect } from "react";
+import { ArrowLeft } from "lucide-react";
 import { fill, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useAgentChatStore } from "@/store/agentChat";
 import { branchOf, useTopicsStore, type TopicCard, type TopicState } from "./topicsStore";
+import { toggleTopicFilter, useTopicColours, useTopicThreadStore } from "./topicThread";
 
 /** How often the cards are read again while a branch works, and otherwise. */
 const BUSY_POLL_MS = 2_500;
 const IDLE_POLL_MS = 10_000;
-const FOLD_KEY = "kael.topics.folded.v1";
 /** Clear of the assistant's badge, which stands over the top of the conversation. */
 const UNDER_BADGE = "pt-[72px]";
 
@@ -26,15 +26,7 @@ const STATE_TEXT: Record<TopicState, string> = {
   done: "text-muted-foreground",
 };
 
-function readFolded(): boolean {
-  try {
-    return window.localStorage.getItem(FOLD_KEY) === "true";
-  } catch {
-    return false;
-  }
-}
-
-/** Open the chat that carries a branch, or the main conversation again. */
+/** Open a chat: the main conversation again, from a branch opened on its own. */
 export function openConversation(sessionId: string): void {
   useAgentChatStore.getState().openSession(sessionId);
 }
@@ -52,9 +44,10 @@ export function TopicStateBadge({ state }: { state: TopicState }) {
 
 /**
  * The topic branches above the assistant's conversation (hook in
- * views/HomeView.tsx). On the main conversation: one card per topic, one tap
- * opens its branch. In a branch: a header whose one tap goes back. Anywhere
- * else (an agent's chat, an archived chat), nothing.
+ * views/HomeView.tsx). On the main conversation: the topic chips that filter
+ * its one thread, where every branch's messages stand (`topicThread.ts`). A
+ * branch opened on its own (an old link): a header whose one tap goes back.
+ * Anywhere else (an agent's chat, an archived chat), nothing.
  */
 export function TopicsBar({ enabled }: { enabled: boolean }) {
   const activeId = useAgentChatStore((s) => s.activeSessionId);
@@ -78,70 +71,90 @@ export function TopicsBar({ enabled }: { enabled: boolean }) {
   if (!enabled || !activeId) return null;
   const branch = branchOf(overview, activeId);
   if (branch) return <BranchHeader branch={branch} mainId={overview.session_id} />;
-  if (activeId === overview.session_id && overview.topics.length) return <TopicCards topics={overview.topics} />;
+  if (activeId === overview.session_id && overview.topics.length) return <TopicChips topics={overview.topics} />;
   return null;
 }
 
-/** The cards of the main conversation, folded to one row on demand. */
-export function TopicCards({ topics }: { topics: TopicCard[] }) {
+/**
+ * The topic chips over the merged thread: one per topic, in its colour. A tap
+ * shows only that topic's messages (and sends the composer's next message
+ * straight into it); a second tap, or "All", shows every message again. A dot
+ * on a chip: a reply landed in that topic while it was not shown.
+ */
+export function TopicChips({ topics }: { topics: TopicCard[] }) {
   const t = useT();
-  const [folded, setFolded] = useState(readFolded);
-  const toggle = () => {
-    const next = !folded;
-    try {
-      window.localStorage.setItem(FOLD_KEY, String(next));
-    } catch {
-      /* storage unavailable: the choice lasts this visit */
-    }
-    setFolded(next);
-  };
-  const working = topics.filter((topic) => topic.state === "running").length;
-  const waiting = topics.filter((topic) => topic.state === "waiting" || topic.state === "blocked").length;
+  const filter = useTopicThreadStore((s) => s.filter);
+  const unread = useTopicThreadStore((s) => s.unread);
+  const colours = useTopicColours();
+  // The order the colours were given in: a chip does not jump when its topic moves.
+  const ordered = [...topics].sort((a, b) => a.created_ms - b.created_ms || a.topic_id.localeCompare(b.topic_id));
+  const selected = filter ? topics.find((topic) => topic.topic_id === filter) : undefined;
   return (
     <section data-testid="kael-topics" aria-label={t("kael.topics.heading")} className={cn("mx-auto w-full max-w-[720px] shrink-0 px-3 sm:px-6", UNDER_BADGE)}>
-      <button
-        type="button"
-        onClick={toggle}
-        aria-expanded={!folded}
-        data-testid="kael-topics-toggle"
-        className="flex w-full items-center gap-2 py-1 pr-10 text-left text-xs text-muted-foreground"
-      >
-        <span className="font-semibold uppercase tracking-wide">{fill(t("kael.topics.count"), { count: topics.length })}</span>
-        {working > 0 && <span>· {fill(t("kael.topics.count_running"), { count: working })}</span>}
-        {waiting > 0 && <span className="text-warning">· {fill(t("kael.topics.count_waiting"), { count: waiting })}</span>}
-        {folded ? <ChevronDown aria-hidden className="ml-auto h-3.5 w-3.5" /> : <ChevronUp aria-hidden className="ml-auto h-3.5 w-3.5" />}
-      </button>
-      {!folded && (
-        <ul className="mt-1 flex max-h-[38vh] flex-col gap-1.5 overflow-y-auto overscroll-contain pb-2">
-          {topics.map((topic) => (
-            <li key={topic.topic_id}>
-              <button
-                type="button"
-                onClick={() => openConversation(topic.session_id)}
-                title={t("kael.topics.open_hint")}
-                data-testid="kael-topic-card"
-                data-topic={topic.topic_id}
-                className={cn(
-                  "flex w-full min-w-0 flex-col gap-0.5 rounded-xl border border-border bg-card px-3 py-2 text-left",
-                  "transition-colors hover:border-border-strong hover:bg-secondary active:bg-secondary",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                )}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground-strong">{topic.title}</span>
-                  <TopicStateBadge state={topic.state} />
+      <div role="toolbar" aria-label={t("kael.topics.filter_hint")} className="flex items-center gap-1.5 overflow-x-auto overscroll-contain pb-1.5 pr-10 [scrollbar-width:none]">
+        <button
+          type="button"
+          onClick={() => useTopicThreadStore.getState().setFilter(null)}
+          aria-pressed={filter === null}
+          data-testid="kael-topic-chip-all"
+          className={cn(CHIP, filter === null ? CHIP_ON : CHIP_OFF)}
+        >
+          {t("kael.topics.all")}
+        </button>
+        {ordered.map((topic) => {
+          const on = filter === topic.topic_id;
+          const colour = colours.get(topic.topic_id);
+          return (
+            <button
+              key={topic.topic_id}
+              type="button"
+              onClick={() => toggleTopicFilter(topic.topic_id)}
+              aria-pressed={on}
+              title={`${topic.title} · ${t(`kael.topics.state_${topic.state}`)}${topic.last_line ? `\n${topic.last_line}` : ""}`}
+              data-testid="kael-topic-chip"
+              data-topic={topic.topic_id}
+              data-state={topic.state}
+              className={cn(CHIP, "relative max-w-[220px]", on ? CHIP_ON : CHIP_OFF)}
+              style={on ? { borderColor: colour, boxShadow: `inset 0 0 0 1px ${colour}` } : undefined}
+            >
+              <span
+                aria-hidden
+                className={cn("h-2.5 w-2.5 shrink-0 rounded-full", topic.state === "running" && "animate-pulse motion-reduce:animate-none")}
+                style={{ backgroundColor: colour }}
+              />
+              <span className="min-w-0 truncate">{topic.title}</span>
+              {(topic.state === "waiting" || topic.state === "blocked") && (
+                <span aria-hidden className={cn("h-1.5 w-1.5 shrink-0 rounded-full", STATE_DOT[topic.state])} />
+              )}
+              {unread[topic.topic_id] && !on && (
+                <span
+                  data-testid="kael-topic-unread"
+                  className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-background bg-primary"
+                >
+                  <span className="sr-only">{t("kael.topics.new_reply")}</span>
                 </span>
-                <span className="line-clamp-2 text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">
-                  {topic.last_line || t("kael.topics.no_answer")}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {selected && (
+        <p data-testid="kael-topic-target" className="flex items-center gap-1.5 pb-1 text-xs text-muted-foreground">
+          <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: colours.get(selected.topic_id) }} />
+          <span className="min-w-0 truncate">{fill(t("kael.topics.sending_to"), { title: selected.title })}</span>
+          <TopicStateBadge state={selected.state} />
+        </p>
       )}
     </section>
   );
 }
+
+const CHIP = cn(
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+);
+const CHIP_ON = "border-border-strong bg-secondary text-foreground-strong";
+const CHIP_OFF = "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground active:bg-secondary";
 
 /** Inside a branch: its title and state, and the one tap back to the main conversation. */
 export function BranchHeader({ branch, mainId }: { branch: TopicCard; mainId: string }) {

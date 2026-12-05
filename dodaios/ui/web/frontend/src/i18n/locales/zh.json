@@ -12579,24 +12579,23 @@
     },
     "topics": {
       "heading": "话题",
-      "count": "{count} 个话题",
-      "count_running": "{count} 个进行中",
-      "count_waiting": "{count} 个需要你",
       "state_running": "进行中",
       "state_waiting": "等你回复",
       "state_blocked": "受阻",
       "state_done": "已完成",
-      "open_hint": "打开这个话题",
       "back": "主对话",
-      "no_answer": "还没有回答",
-      "label_hint": "这条消息所在的话题：点按可打开它或移动这条消息",
-      "open_topic": "打开 {title}",
+      "label_hint": "这条消息的主题：点按（或右键点击消息）只看这个主题，或移动这条消息",
+      "open_topic": "只看 {title}",
       "move_to": "移到",
       "new_topic": "新话题",
       "new_topic_placeholder": "新话题的名称",
       "move": "移动",
       "move_failed": "无法移动这条消息。",
-      "moved_out": "“{text}”已移到"
+      "moved_out": "“{text}”已移到",
+      "all": "全部",
+      "filter_hint": "只看一个主题",
+      "new_reply": "新回复",
+      "sending_to": "你的消息将发送到“{title}”"
     }
   }
 }

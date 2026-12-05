@@ -1,7 +1,8 @@
 /**
  * Topic branches of the assistant's main conversation: what the Kael routes
  * return (`kael/src/dodaios_kael/topics`), kept in one store that the topic
- * cards, the branch header and the labels of routed messages all read.
+ * chips, the merged thread (`topicThread.ts`), the branch header and the
+ * labels of routed messages all read.
  */
 import { create } from "zustand";
 

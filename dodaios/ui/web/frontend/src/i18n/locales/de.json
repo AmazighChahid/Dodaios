@@ -12579,24 +12579,23 @@
     },
     "topics": {
       "heading": "Themen",
-      "count": "{count} Themen",
-      "count_running": "{count} laufen",
-      "count_waiting": "{count} brauchen dich",
       "state_running": "Läuft",
       "state_waiting": "Wartet auf dich",
       "state_blocked": "Blockiert",
       "state_done": "Erledigt",
-      "open_hint": "Dieses Thema öffnen",
       "back": "Hauptgespräch",
-      "no_answer": "Noch keine Antwort",
-      "label_hint": "Das Thema dieser Nachricht: tippen, um es zu öffnen oder die Nachricht zu verschieben",
-      "open_topic": "{title} öffnen",
+      "label_hint": "Das Thema dieser Nachricht: tippen (oder Rechtsklick auf die Nachricht), um nur dieses Thema zu zeigen oder die Nachricht zu verschieben",
+      "open_topic": "Nur {title} zeigen",
       "move_to": "Verschieben nach",
       "new_topic": "Neues Thema",
       "new_topic_placeholder": "Name des neuen Themas",
       "move": "Verschieben",
       "move_failed": "Die Nachricht konnte nicht verschoben werden.",
-      "moved_out": "„{text}“ verschoben nach"
+      "moved_out": "„{text}“ verschoben nach",
+      "all": "Alle",
+      "filter_hint": "Ein Thema zeigen",
+      "new_reply": "Neue Antwort",
+      "sending_to": "Deine Nachrichten gehen an „{title}“"
     }
   }
 }

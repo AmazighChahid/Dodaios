@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from "react";
-import { ArrowRight, CornerDownRight, Plus, Tag } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { CornerDownRight, Filter, Plus } from "lucide-react";
 import type { NoticeItem, TimelineItem } from "@/components/agentchat/reduce";
 import { OWN_NOTICE_KINDS } from "@/components/agentchat/backgroundLine";
 import { OWN_BUBBLE } from "@/components/agentchat/LeadReply";
 import { fill, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { openConversation } from "./TopicsBar";
+import { toggleTopicFilter, useTopicColours, useTopicThreadStore } from "./topicThread";
 import {
   moveTopicMessage,
   TOPIC_MESSAGE_NOTICE,
@@ -31,8 +31,9 @@ function str(value: unknown): string {
 }
 
 /**
- * How a topic notice reads in a chat: a routed message is the person's own
- * bubble with the label of its branch; a message moved out of a branch is one
+ * How a topic notice reads in the merged thread: a routed message is the
+ * person's own bubble with the label of its topic (a tap on the label, or a
+ * right click on the bubble, moves it); a message moved out of a topic is one
  * line saying where it went. The "moved" record only updates the label.
  */
 export function TopicNotice({ item }: { item: NoticeItem }) {
@@ -43,13 +44,13 @@ export function TopicNotice({ item }: { item: NoticeItem }) {
 
 function MovedOut({ item }: { item: NoticeItem }) {
   const t = useT();
-  const target = str(item.data.branch_session);
+  const target = str(item.data.topic_id);
   return (
     <p data-message-id={item.id} data-testid="kael-topic-moved-out" className="flex items-center justify-center gap-1.5 py-1 text-xs text-muted-foreground">
       <CornerDownRight aria-hidden className="h-3.5 w-3.5" />
       <span className="min-w-0 truncate">{fill(t("kael.topics.moved_out"), { text: item.text.slice(0, 60) })}</span>
       {target && (
-        <button type="button" onClick={() => openConversation(target)} className="shrink-0 font-medium text-foreground underline-offset-2 hover:underline">
+        <button type="button" onClick={() => toggleTopicFilter(target)} className="shrink-0 font-medium text-foreground underline-offset-2 hover:underline">
           {str(item.data.title)}
         </button>
       )}
@@ -66,7 +67,10 @@ function RoutedMessage({ item }: { item: NoticeItem }) {
   const topicId = where?.topic_id ?? str(item.data.topic_id);
   const topic = overview.topics.find((card) => card.topic_id === topicId);
   const title = topic?.title ?? where?.title ?? str(item.data.title);
+  const colour = useTopicColours().get(topicId);
+  const filter = useTopicThreadStore((s) => s.filter);
   const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -92,10 +96,32 @@ function RoutedMessage({ item }: { item: NoticeItem }) {
     if (name.trim()) void move("", name.trim());
   };
   const others = overview.topics.filter((card) => card.topic_id !== topicId);
+  // The message's own context menu: the move menu, not the browser's.
+  const onContextMenu = (event: MouseEvent) => {
+    if (window.getSelection()?.toString()) return; // copying a selection keeps the browser's menu
+    event.preventDefault();
+    setOpen(true);
+  };
+  // A click elsewhere, or Escape, closes the menu.
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: PointerEvent) => {
+      if (box.current && !box.current.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
 
   return (
-    <div className="flex min-w-0 flex-col items-end gap-1" data-message-id={item.id} data-testid="kael-topic-message" data-topic={topicId}>
-      <div className={cn("text-[15px] leading-[23px] [overflow-wrap:anywhere]", OWN_BUBBLE)}>{item.text}</div>
+    <div ref={box} className="flex min-w-0 flex-col items-end gap-1" data-message-id={item.id} data-testid="kael-topic-message" data-topic={topicId}>
+      <div onContextMenu={onContextMenu} className={cn("text-[15px] leading-[23px] [overflow-wrap:anywhere]", OWN_BUBBLE)}>{item.text}</div>
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -108,15 +134,15 @@ function RoutedMessage({ item }: { item: NoticeItem }) {
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         )}
       >
-        <Tag aria-hidden className="h-3 w-3 shrink-0" />
+        <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: colour }} />
         <span className="min-w-0 truncate font-medium">{title}</span>
       </button>
       {open && (
         <div data-testid="kael-topic-move" className="flex w-full max-w-[min(100%,420px)] flex-col gap-2 rounded-xl border border-border bg-card p-2 text-sm shadow-sm">
-          {topic && (
-            <button type="button" onClick={() => openConversation(topic.session_id)} data-testid="kael-topic-open"
+          {topic && filter !== topic.topic_id && (
+            <button type="button" onClick={() => { toggleTopicFilter(topic.topic_id); setOpen(false); }} data-testid="kael-topic-open"
               className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left font-medium hover:bg-secondary">
-              <ArrowRight aria-hidden className="h-4 w-4 shrink-0" />
+              <Filter aria-hidden className="h-4 w-4 shrink-0" />
               <span className="min-w-0 truncate">{fill(t("kael.topics.open_topic"), { title })}</span>
             </button>
           )}
@@ -125,8 +151,9 @@ function RoutedMessage({ item }: { item: NoticeItem }) {
             {others.map((card) => (
               <button key={card.topic_id} type="button" disabled={busy} onClick={() => void move(card.topic_id)}
                 data-testid="kael-topic-move-to" data-topic={card.topic_id}
-                className="max-w-full truncate rounded-full border border-border px-3 py-1.5 text-xs font-medium hover:bg-secondary disabled:opacity-50">
-                {card.title}
+                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium hover:bg-secondary disabled:opacity-50">
+                <MoveDot topicId={card.topic_id} />
+                <span className="min-w-0 truncate">{card.title}</span>
               </button>
             ))}
             {!naming && (
@@ -153,4 +180,9 @@ function RoutedMessage({ item }: { item: NoticeItem }) {
       )}
     </div>
   );
+}
+
+function MoveDot({ topicId }: { topicId: string }) {
+  const colour = useTopicColours().get(topicId);
+  return <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: colour }} />;
 }
