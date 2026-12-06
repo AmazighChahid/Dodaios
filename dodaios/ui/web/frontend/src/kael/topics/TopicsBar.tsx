@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { ArrowLeft, X } from "lucide-react";
 import { fill, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { KAEL_CHAT_COLUMN } from "@/kael/layout/chatColumn";
 import { useAgentChatStore } from "@/store/agentChat";
 import { branchOf, useTopicsStore, type TopicCard, type TopicState } from "./topicsStore";
 import { toggleTopicFilter, useTopicColours, useTopicThreadStore } from "./topicThread";
@@ -99,7 +100,7 @@ export function TopicChips({ topics }: { topics: TopicCard[] }) {
     void useTopicsStore.getState().archive(topicId);
   };
   return (
-    <section data-testid="kael-topics" aria-label={t("kael.topics.heading")} className={cn("mx-auto w-full max-w-[720px] shrink-0 px-3 sm:px-6", UNDER_BADGE)}>
+    <section data-testid="kael-topics" aria-label={t("kael.topics.heading")} className={cn("mx-auto w-full shrink-0 px-3 sm:px-6", KAEL_CHAT_COLUMN, UNDER_BADGE)}>
       <div role="toolbar" aria-label={t("kael.topics.filter_hint")} className="flex items-center gap-1.5 overflow-x-auto overscroll-contain pb-1.5 pr-10 [scrollbar-width:none]">
         <button
           type="button"
@@ -189,7 +190,7 @@ const CHIP_OFF = "border-border bg-card text-muted-foreground hover:bg-secondary
 export function BranchHeader({ branch, mainId }: { branch: TopicCard; mainId: string }) {
   const t = useT();
   return (
-    <div data-testid="kael-branch-header" className={cn("mx-auto flex w-full max-w-[720px] shrink-0 items-center gap-2 px-3 pb-1 pr-12 sm:px-6", UNDER_BADGE)}>
+    <div data-testid="kael-branch-header" className={cn("mx-auto flex w-full shrink-0 items-center gap-2 px-3 pb-1 pr-12 sm:px-6", KAEL_CHAT_COLUMN, UNDER_BADGE)}>
       <button
         type="button"
         onClick={() => openConversation(mainId)}

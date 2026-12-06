@@ -28,6 +28,7 @@ import { folderLeaf } from "@/lib/folderPath";
 import { useHistoryPolling } from "@/hooks/useHistoryPolling";
 import { FolderCode } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { KAEL_CHAT_COLUMN } from "@/kael/layout/chatColumn"; // kael-hook: chat-width
 import { CallAuroraSlot } from "@/kael/callaurora/CallAuroraSlot"; // kael-hook: call-aurora
 import { useTopicDecide, useTopicThread } from "@/kael/topics/topicThread"; // kael-hook: topics
 
@@ -189,7 +190,7 @@ const KEEP_CONVERSATION = () => {};
 function WithRoutineRuns({ children }: { children: ReactNode }) {
   const runOpen = useRoutineNavigation((s) => s.target?.agentId === ASSISTANT_ID);
   return (
-    <div className={runOpen ? "mx-auto flex min-h-0 w-full max-w-[720px] flex-1 flex-col" : "contents"}>
+    <div className={runOpen ? cn("mx-auto flex min-h-0 w-full flex-1 flex-col", KAEL_CHAT_COLUMN /* kael-hook: chat-width */) : "contents"}>
       <RoutineChatHost agentId={ASSISTANT_ID} onOpen={KEEP_CONVERSATION}>{children}</RoutineChatHost>
     </div>
   );
@@ -341,7 +342,7 @@ function ChatStageContent() {
       <div className="relative flex min-h-0 flex-1 flex-col">
         <VoiceThreadStage />
         {/* No composer here: the call card docks cleanly at the stage's foot. */}
-        <CallDock className="call-dock mx-auto mb-4 w-full max-w-[720px] px-6"><CallSlot /></CallDock>
+        <CallDock className={cn("call-dock mx-auto mb-4 w-full px-6", KAEL_CHAT_COLUMN /* kael-hook: chat-width */)}><CallSlot /></CallDock>
       </div>
     );
   }
@@ -361,7 +362,7 @@ function ChatStageContent() {
         </div>
         {/* The composer's ground paints no selection (index.css,
             .selection-text-only): WebKit filled it grey around the box. */}
-        <CallDock hasComposer className="call-dock selection-text-only relative w-full max-w-[720px] px-6 pb-5 pt-2">
+        <CallDock hasComposer className={cn("call-dock selection-text-only relative w-full px-6 pb-5 pt-2", KAEL_CHAT_COLUMN /* kael-hook: chat-width */)}>
           <CallSlot />
           {/* The digits make way while the pointer is on the composer. */}
           <div data-binary-field-off className="selection-text-only">
@@ -375,7 +376,7 @@ function ChatStageContent() {
   if (!hasContent) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center" data-testid="chat-stage" data-empty="true">
-        <div className="flex w-full max-w-[720px] flex-1 flex-col justify-center gap-8 px-6 pb-20">
+        <div className={cn("flex w-full flex-1 flex-col justify-center gap-8 px-6 pb-20", KAEL_CHAT_COLUMN /* kael-hook: chat-width */)}>
           <FolderHeadline folder={cwd} subtitle={subtitle} />
           <AgentComposer autoFocus />
         </div>
@@ -391,7 +392,8 @@ function ChatStageContent() {
           ref={columnRef}
           data-select-all
           className={cn(
-            "relative mx-auto flex w-full max-w-[720px] flex-col gap-6 px-6 pb-6",
+            "relative mx-auto flex w-full flex-col gap-6 px-6 pb-6",
+            KAEL_CHAT_COLUMN, // kael-hook: chat-width
             isJarvis ? "pt-20" : "pt-8",
           )}
         >
@@ -419,7 +421,7 @@ function ChatStageContent() {
       {/* A selection reaching the composer left a grey band across the
           ground under it in WebKit; this box only lays out, so it paints no
           selection (index.css, .selection-text-only). */}
-      <CallDock hasComposer className="call-dock selection-text-only relative w-full max-w-[720px] px-6 pb-5 pt-2">
+      <CallDock hasComposer className={cn("call-dock selection-text-only relative w-full px-6 pb-5 pt-2", KAEL_CHAT_COLUMN /* kael-hook: chat-width */)}>
         {!atEnd && <ScrollToEndButton onClick={jumpToEnd} testId="chat-scroll-end" />}
         {isJarvis && <CallSlot />}
         <AgentComposer />

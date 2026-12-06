@@ -28,6 +28,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import subprocess
 import sys
 import threading
 from collections.abc import Callable
@@ -2737,6 +2739,49 @@ async def _running_mission_summaries(
     return summaries
 
 
+def _launchd_service_label() -> str | None:
+    """The launchd label this process runs under on macOS, else ``None``.
+
+    launchd sets ``XPC_SERVICE_NAME`` to the job label for the processes it
+    starts. A shell gets ``0`` and a Finder-launched app ``application.*``:
+    neither is a service launchd could relaunch, so both read as ``None``.
+    """
+    if sys.platform != "darwin":
+        return None
+    label = os.environ.get("XPC_SERVICE_NAME", "").strip()
+    if not label or label == "0" or label.startswith("application."):
+        return None
+    return label
+
+
+def _launchd_restart() -> bool:
+    """Restart a headless macOS service through launchd. ``False``: not one.
+
+    A host without a desktop window (the app served to a remote browser as a
+    LaunchAgent) has no ``request_restart``; the service manager owns its
+    lifecycle instead. ``launchctl kickstart -k`` kills and relaunches the job.
+    It runs detached, in its own session, a second later, so this request
+    still answers 200 before launchd ends the process.
+    """
+    label = _launchd_service_label()
+    if label is None:
+        return False
+    target = f"gui/{os.getuid()}/{label}"
+    try:
+        subprocess.Popen(  # noqa: S603 -- fixed argv, label from launchd itself
+            ["/bin/sh", "-c", 'sleep 1; exec /bin/launchctl kickstart -k "$1"', "sh", target],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except OSError as exc:
+        log.warning("launchd restart of %s could not start: %s", target, exc)
+        return False
+    log.info("Restart requested through launchd (%s)", target)
+    return True
+
+
 async def _run_off_pool(fn: Callable[[], object]) -> object:
     """Run a quick blocking callable on a fresh, dedicated thread.
 
@@ -2824,6 +2869,9 @@ async def restart_app(request: Request, force: bool = False) -> dict[str, object
     desktop = getattr(request.app.state, "desktop_app", None)
     fn = getattr(desktop, "request_restart", None)
     if not callable(fn):
+        # Headless macOS LaunchAgent: launchd relaunches the service.
+        if _launchd_restart():
+            return {"ok": True, "restarting": True}
         raise HTTPException(
             status_code=503, detail="self-restart unavailable on this host"
         )
