@@ -1,7 +1,9 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { CircleDashed } from "lucide-react";
 
+import { TypingBubble } from "@/components/agentchat/TypingBubble";
 import { useT } from "@/i18n";
+import { useFinalOnly } from "@/kael/finalonly/finalOnly";
 
 /**
  * One chat look for everyone.
@@ -58,10 +60,21 @@ export function useLeadTurnClass(): string {
  * The assistant is on it and nothing of its answer is drawn yet: the same
  * state line a running turn shows under its work, so the line that replaces
  * it moves nothing. `face` is the assistant's pet at work, where the chat
- * shows one; otherwise the turning circle of a working trace.
+ * shows one; otherwise the turning circle of a working trace. Under the
+ * final-answers rule (kael/finalonly) the assistant at work is the typing
+ * dots only, the same as a running turn there: no "Working" line, no pet.
  */
 export function WorkingLine({ face }: { face?: ReactNode }) {
   const t = useT();
+  const finalOnly = useFinalOnly();
+  if (finalOnly) {
+    return (
+      <div className="lead-typing-row" data-testid="agent-working" data-trace-status="working">
+        <TypingBubble />
+        <span role="status" className="sr-only">{t("work_trace.working")}</span>
+      </div>
+    );
+  }
   return (
     <div role="status" aria-live="polite" data-testid="agent-working" data-trace-status="working"
       className="flex min-w-0 items-center gap-x-2 py-1 text-xs leading-6 text-muted-foreground">
