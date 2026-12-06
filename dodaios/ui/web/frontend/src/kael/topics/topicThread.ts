@@ -21,7 +21,7 @@ import { createAgentChatStore, useAgentChatStore, type AgentChatStore, type Agen
 import { withOutbox } from "@/components/agentchat/outbox";
 import { withoutAnsweredResults } from "@/components/agentchat/agentResults";
 import { withoutBackgroundNotices } from "@/components/agentchat/backgroundNotices";
-import type { TimelineItem } from "@/components/agentchat/reduce";
+import type { NoticeItem, TimelineItem } from "@/components/agentchat/reduce";
 import { finalOnlySource } from "@/kael/finalonly/finalOnly";
 import { TOPIC_MESSAGE_NOTICE, TOPIC_MOVED_NOTICE, TOPIC_QUESTION_NOTICE, useTopicsStore, type Placement, type TopicCard, type TopicsOverview } from "./topicsStore";
 
@@ -244,15 +244,17 @@ function noticeSession(item: TimelineItem, overview: TopicsOverview): string {
 }
 
 /** Per branch session, the texts of the person's messages the main conversation already shows. */
-function shownByMain(items: readonly TimelineItem[], overview: TopicsOverview): Map<string, Map<string, number>> {
-  const out = new Map<string, Map<string, number>>();
+function shownByMain(items: readonly TimelineItem[], overview: TopicsOverview): Map<string, Map<string, NoticeItem[]>> {
+  const out = new Map<string, Map<string, NoticeItem[]>>();
   for (const item of items) {
     if (item.type !== "notice") continue;
     const session = noticeSession(item, overview);
     const text = (item.text || str(item.data.text)).trim();
     if (!session || !text) continue;
-    const texts = out.get(session) ?? new Map<string, number>();
-    texts.set(text, (texts.get(text) ?? 0) + 1);
+    const texts = out.get(session) ?? new Map<string, NoticeItem[]>();
+    const matches = texts.get(text) ?? [];
+    matches.push(item);
+    texts.set(text, matches);
     out.set(session, texts);
   }
   return out;
@@ -296,23 +298,34 @@ function placeItems(items: readonly TimelineItem[], sessionId: string, fallback:
 function branchItems(
   topic: TopicCard,
   store: AgentChatStoreHook,
-  alreadyShown: Map<string, number> | undefined,
+  alreadyShown: Map<string, NoticeItem[]> | undefined,
   placements: readonly Placement[],
+  overview: TopicsOverview,
+  shownInBranch: Set<NoticeItem>,
 ): { item: TimelineItem; topic: string }[] {
   const state = store.getState();
   const recorded = withoutBackgroundNotices(withoutAnsweredResults(state.timeline.items));
   const items = withOutbox(recorded, state.outbox, topic.session_id);
   const owners = placeItems(items, topic.session_id, topic.topic_id, placements);
-  const left = new Map(alreadyShown ?? []);
+  const matched = new Map<string, number>();
   const out: { item: TimelineItem; topic: string }[] = [];
   for (const [index, item] of items.entries()) {
-    // The person's message routed here stands once: as the main
-    // conversation's bubble, whose label moves it.
-    if (item.type === "user") {
+    if (item.type === "user" && !item.origin) {
       const text = userText(item);
-      const count = left.get(text) ?? 0;
-      if (count > 0) {
-        left.set(text, count - 1);
+      const count = matched.get(text) ?? 0;
+      const notice = alreadyShown?.get(text)?.[count];
+      if (notice) {
+        matched.set(text, count + 1);
+        // The routing notice can be recorded after the turn starts. Draw
+        // its labelled bubble where the branch actually received the prompt.
+        // Questions and moves already have their own place in the main thread.
+        if (notice.kind === TOPIC_MESSAGE_NOTICE) {
+          shownInBranch.add(notice);
+          out.push({
+            item: { ...notice, tsMs: Math.min(notice.tsMs, item.tsMs) },
+            topic: routedTopic(notice, overview) ?? owners[index],
+          });
+        }
         continue;
       }
     }
@@ -411,6 +424,7 @@ export function useTopicThread(items: TimelineItem[], activeSessionId: string | 
     const next = new WeakMap<object, string>();
     const placements = overview.placements ?? [];
     const shown = shownByMain(items, overview);
+    const shownInBranch = new Set<NoticeItem>();
     // The main conversation's own messages stand under a topic once placed there.
     const mainOwners = placeItems(items, overview.session_id, "", placements);
     const own: TimelineItem[] = [];
@@ -420,7 +434,7 @@ export function useTopicThread(items: TimelineItem[], activeSessionId: string | 
       next.set(item, topic);
       own.push(item);
     }
-    const lists = [own];
+    const lists: TimelineItem[][] = [];
     const byTopic = new Map<string, TimelineItem[]>();
     const read: string[] = [];
     for (const topic of overview.topics) {
@@ -428,7 +442,7 @@ export function useTopicThread(items: TimelineItem[], activeSessionId: string | 
       if (!entry) continue;
       read.push(topic.topic_id);
       const list: TimelineItem[] = [];
-      for (const { item, topic: owner } of branchItems(topic, entry.store, shown.get(topic.session_id), placements)) {
+      for (const { item, topic: owner } of branchItems(topic, entry.store, shown.get(topic.session_id), placements, overview, shownInBranch)) {
         const counted = byTopic.get(owner) ?? [];
         counted.push(item);
         byTopic.set(owner, counted);
@@ -439,10 +453,11 @@ export function useTopicThread(items: TimelineItem[], activeSessionId: string | 
       }
       if (list.length) lists.push(list);
     }
+    const main = own.filter((item) => item.type !== "notice" || !shownInBranch.has(item));
     const activity = new Map(read.map((topicId) => [topicId, replies(byTopic.get(topicId) ?? [])]));
     const placed = placements.map((span) => `${span.message_id}:${span.topic_id}`).join(" ");
     marks = next;
-    return { items: lists.length > 1 ? mergeByTime(lists) : own, activity, placed };
+    return { items: lists.length ? mergeByTime([main, ...lists]) : main, activity, placed };
   }, [items, merging, overview, filter, version]);
 
   // A reply that lands in a topic not on screen puts a dot on its chip.
