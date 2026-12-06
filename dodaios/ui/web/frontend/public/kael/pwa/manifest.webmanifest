@@ -1,0 +1,15 @@
+{
+  "name": "Dodaios",
+  "short_name": "Dodaios",
+  "description": "Your Dodaios assistant and chats, in their own window.",
+  "id": "/",
+  "start_url": "/?view=chats",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a",
+  "icons": [
+    { "src": "/kael/pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/kael/pwa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

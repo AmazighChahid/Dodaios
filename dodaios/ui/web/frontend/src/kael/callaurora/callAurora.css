@@ -1,0 +1,74 @@
+/* The docked voice call's fluid aurora (CallAurora.tsx), restored in the kael
+   layer. Cool four-tone palette: electric sapphire, deep indigo, arctic cyan and
+   seafoam mint-teal, tuned separately for light and dark surfaces. The rules
+   under the palette sit on top of components/home/callWindow.css: the dock
+   becomes a stacking context, the aurora spills past its edges, and the card and
+   composer turn to frosted glass so the light shines up through them. */
+:root {
+  --call-aurora-sapphire-rgb: 37 99 235;
+  --call-aurora-indigo-rgb: 79 70 229;
+  --call-aurora-cyan-rgb: 14 165 233;
+  --call-aurora-mint-rgb: 20 184 166;
+  --call-glass-alpha: 0.88;
+  --call-composer-glass-alpha: 0.92;
+  --call-rim-highlight-alpha: 0.14;
+  --call-composer-shadow-alpha: 0.12;
+}
+
+.dark {
+  --call-aurora-sapphire-rgb: 59 130 246;
+  --call-aurora-indigo-rgb: 99 102 241;
+  --call-aurora-cyan-rgb: 56 189 248;
+  --call-aurora-mint-rgb: 45 212 191;
+  --call-glass-alpha: 0.72;
+  --call-composer-glass-alpha: 0.82;
+  --call-rim-highlight-alpha: 0.18;
+  --call-composer-shadow-alpha: 0.24;
+}
+
+.call-dock {
+  isolation: isolate;
+}
+
+.call-dock-aurora {
+  position: absolute;
+  inset: -44px -120px -24px;
+  z-index: 0;
+  overflow: visible;
+}
+
+/* Neutral matte glass: the aurora glows softly up through the lower card. */
+.call-dock[data-call-active="true"] .call-window {
+  background-color: hsl(var(--card) / var(--call-glass-alpha));
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  border-color: hsl(var(--border) / 0.85);
+  box-shadow: 0 1px 0 inset rgb(var(--sheen-rgb) / 0.06);
+}
+
+/* While a call is active the composer shell is frosted too, so the light
+   catches cleanly across its upper edge. */
+.call-dock[data-call-active="true"] .composer-pill {
+  background-color: hsl(var(--card) / var(--call-composer-glass-alpha));
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border-color: hsl(var(--border-strong) / 0.8);
+  box-shadow:
+    0 1px 0 inset rgb(var(--call-aurora-cyan-rgb) / var(--call-rim-highlight-alpha)),
+    0 10px 32px -14px rgb(var(--call-aurora-sapphire-rgb) / var(--call-composer-shadow-alpha));
+}
+
+.call-dock[data-call-active="true"] .composer-chat-card {
+  background-color: hsl(var(--card) / var(--call-composer-glass-alpha));
+  border-color: hsl(var(--border-strong) / 0.7);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .call-dock[data-call-active="true"] .call-window,
+  .call-dock[data-call-active="true"] .composer-pill,
+  .call-dock[data-call-active="true"] .composer-chat-card {
+    background-color: hsl(var(--card));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

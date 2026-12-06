@@ -1,126 +1,142 @@
-# Agent rules
+# Règles pour les agents
 
-Routing map for every coding agent in this repo. Detail lives in `docs/`; a folder
-may add its own small `AGENTS.md` (60 lines max, enforced). `AGENTS.md` is the only
-instruction file: a committed `CLAUDE.md` would hide it from Claude Code, and
-`scripts/ci/check_agents_md.py` fails on one. A size gate caps this file at 150 lines
-and 12,000 characters (`scripts/ci/check_agents_md_size.py`).
+Carte de routage pour chaque agent de code du dépôt. Le détail vit dans `docs/` ; un dossier peut
+ajouter son propre petit `AGENTS.md` (60 lignes maximum, vérifié). `AGENTS.md` est le seul fichier
+d'instructions : un `CLAUDE.md` commité le masquerait pour Claude Code, et
+`scripts/ci/check_agents_md.py` échoue s'il en existe un. Un garde-fou de taille plafonne ce fichier
+à 150 lignes et 12 000 caractères (`scripts/ci/check_agents_md_size.py`).
 
-All code, comments, logs, docs and commits are in **English**. Exceptions: the locale
-catalogs and speech-recognition vocabulary. Every supported locale is equal; runtime
-output follows the one language resolver, never a hard-coded language.
+Tout le code, les commentaires, les journaux, la documentation et les commits sont en **anglais**.
+Exceptions : les catalogues de langues et le vocabulaire de reconnaissance vocale. Chaque langue
+prise en charge est à égalité ; la sortie à l'exécution suit le résolveur de langue unique, jamais
+une langue écrite en dur.
 
-## Commands
+## Commandes
 
 ```bash
-python scripts/ci/select_tests.py --changed-from <paths-file> --out sel.txt   # tests a diff can reach
-python scripts/ci/run_tests_parallel.py --files-from sel.txt                  # run them in parallel
-python scripts/ci/run_gates.py [--pr] [--only a,b]                            # static gates, same set as CI
-python scripts/agent_land.py                                                  # rebase, gates, tests, PR with auto-merge
-python scripts/dev_preview.py <PR number>                                     # try a PR in the Dodaios Dev app
-python scripts/agent_done_gate.py                                             # verdict: DONE or what is left
-cd dodaios/ui/web/frontend && npm ci && npm run build                         # frontend bundle into dist
+python scripts/ci/select_tests.py --changed-from <paths-file> --out sel.txt   # tests qu'un diff peut atteindre
+python scripts/ci/run_tests_parallel.py --files-from sel.txt                  # les lancer en parallèle
+python scripts/ci/run_gates.py [--pr] [--only a,b]                            # garde-fous statiques, même jeu que la CI
+python scripts/agent_land.py                                                  # rebase, garde-fous, tests, PR avec fusion auto
+python scripts/dev_preview.py <PR number>                                     # essayer une PR dans l'app Dodaios Dev
+python scripts/agent_done_gate.py                                             # verdict : DONE ou ce qui reste
+cd dodaios/ui/web/frontend && npm ci && npm run build                         # bundle du frontend dans dist
 ```
 
-`ruff check` and `mypy` use the settings in `pyproject.toml`. Fakes live in
-`tests/fakes/`; do not mock what a fake already covers.
+`ruff check` et `mypy` utilisent les réglages de `pyproject.toml`. Les faux (fakes) vivent dans
+`tests/fakes/` ; ne pas simuler ce qu'un faux couvre déjà.
 
-## Traps
+## Pièges
 
-- **The shared checkout stays on `main`.** Other sessions and the desktop app use it.
-  Never edit, checkout, stash or commit there. Start every task in your own worktree:
-  `git worktree add -b <agent>/<topic> <path> origin/main`. Local `main` only
-  fast-forwards to `origin/main`; hooks refuse a commit on it.
-- **Never `pip install -e` from a worktree.** That pin is the person's desktop app and
-  its next restart would boot your branch with an empty `data/`.
-- **The person's own Dodaios app always runs `main`.** Never run a branch in it. Try a
-  pull request in the Dodaios Dev app with `python scripts/dev_preview.py <PR number>`
+- **Le checkout partagé reste sur `main`.** D'autres sessions et l'app de bureau s'en servent. Ne
+  jamais y modifier, y changer de branche, y remiser (stash) ni y commiter. Commencer chaque tâche
+  dans son propre worktree : `git worktree add -b <agent>/<topic> <path> origin/main`. `main` local
+  ne fait que des avances rapides vers `origin/main` ; les hooks refusent un commit dessus.
+- **Ne jamais faire `pip install -e` depuis un worktree.** Cette installation est l'app de bureau de
+  la personne, et son prochain redémarrage lancerait votre branche avec un `data/` vide.
+- **L'app Dodaios de la personne tourne toujours sur `main`.** Ne jamais y lancer une branche.
+  Essayer une pull request dans l'app Dodaios Dev avec `python scripts/dev_preview.py <PR number>`
   (docs/dev-preview.md, docs/dev-instance.md).
-- **A pull request from outside the repository is read, never run.** Its code would
-  run with the person's accounts. `dev_preview.py` refuses one; never pass
-  `--run-untrusted-code`, and never commit, push or start a coding agent in a checkout
-  of it (docs/dev-preview.md).
-- **A probe against the running app spends real money.** Turns sent to it bill the
-  person's own keys. Send one turn on a subscription or against `tests/fakes/`, never
-  a loop against a paid provider.
-- **Config is written only through `dodaios/core/config_writer.py`** (lock, temp file,
-  BOM-safe). A raw write can leave the backend unbootable.
-- **Every `subprocess` passes `NO_WINDOW_CREATIONFLAGS`** from `dodaios.core.process_utils`
-  and reads stdout as UTF-8 (Windows defaults to cp1252).
-- **No new work on the boot critical path.** Nothing initializes there; heavy engines
-  load lazily. Never share a native inference engine between callers.
-- **Never swallow an exception** without logging, re-raising or saying why silence is
-  right. Never add a config field nothing reads. Both are gated.
-- **Secrets only through `get_secret`.** Never in code, config or a commit; voice and
-  chat never accept one. Signing keys live only in GitHub Actions secrets.
-- **Works for every user, not the maintainer's setup.** Every feature ships on Windows,
-  macOS and Linux, including a headless server with no screen or audio; the base
-  install boots without optional extras (docs/os-parity.md). A failure the person
-  can hit is fixable inside the app, never "drop to a shell".
-- **Agentic IDE features ship for every coding-agent runner, never one CLI alone.**
-  Any thread UI, composer, tool-tracking, sub-agent display, or session-discovery
-  change must wire the shared protocol/capability contract across all runners in
-  `dodaios/agent_chat/runner_cli/plans.py` and ACP runtimes in
-  `dodaios/agent_runtimes/acp.py`. Never hardcode a single CLI in routes or
-  frontend views; gate on runner capabilities and document genuine CLI limits.
-- **No product or competitor brand names** of other coding agents in prose, code or docs.
-- **`README.md` changes only when the maintainer asks for it.** A feature pull
-  request leaves it alone (docs/positioning.md, "Updating the README").
-- **Never "clean up" `openclaw` strings.** The external binary name and read-time
-  aliases are load-bearing.
+- **Une pull request venue de l'extérieur du dépôt se lit, ne se lance jamais.** Son code
+  s'exécuterait avec les comptes de la personne. `dev_preview.py` la refuse ; ne jamais passer
+  `--run-untrusted-code`, et ne jamais commiter, pousser ni démarrer un agent de code dans un
+  checkout d'une telle PR (docs/dev-preview.md).
+- **Une sonde contre l'app en marche dépense de l'argent réel.** Les tours qu'on lui envoie sont
+  facturés sur les clés de la personne. Envoyer un seul tour sur un abonnement ou contre
+  `tests/fakes/`, jamais une boucle contre un fournisseur payant.
+- **La configuration s'écrit uniquement via `dodaios/core/config_writer.py`** (verrou, fichier
+  temporaire, compatible BOM). Une écriture brute peut empêcher le backend de démarrer.
+- **Chaque `subprocess` passe `NO_WINDOW_CREATIONFLAGS`** de `dodaios.core.process_utils` et lit
+  stdout en UTF-8 (Windows utilise cp1252 par défaut).
+- **Pas de nouveau travail sur le chemin critique du démarrage.** Rien ne s'y initialise ; les
+  moteurs lourds se chargent à la demande. Ne jamais partager un moteur d'inférence natif entre
+  plusieurs appelants.
+- **Ne jamais avaler une exception** sans la journaliser, la relancer ou dire pourquoi le silence
+  est justifié. Ne jamais ajouter un champ de configuration que rien ne lit. Les deux sont
+  contrôlés.
+- **Les secrets passent uniquement par `get_secret`.** Jamais dans le code, la configuration ou un
+  commit ; la voix et le chat n'en acceptent jamais. Les clés de signature vivent uniquement dans
+  les secrets GitHub Actions.
+- **Ça marche pour tous les utilisateurs, pas seulement chez le mainteneur.** Chaque fonctionnalité
+  sort sur Windows, macOS et Linux, y compris un serveur sans tête (sans écran ni audio) ;
+  l'installation de base démarre sans les extras optionnels (docs/os-parity.md). Une panne que la
+  personne peut rencontrer se répare dans l'app, jamais en « passant par un terminal ».
+- **Les fonctions d'IDE agentique sortent pour chaque exécuteur d'agent de code, jamais pour un seul
+  CLI.** Tout changement d'interface de fil, de composeur, de suivi d'outils, d'affichage de
+  sous-agents ou de découverte de sessions doit brancher le contrat commun de protocole/capacités
+  sur tous les exécuteurs de `dodaios/agent_chat/runner_cli/plans.py` et les runtimes ACP de
+  `dodaios/agent_runtimes/acp.py`. Ne jamais coder un seul CLI en dur dans les routes ou les vues du
+  frontend ; se fonder sur les capacités de l'exécuteur et documenter les vraies limites d'un CLI.
+- **Aucun nom de produit ou de marque concurrente** d'autres agents de code, ni dans la prose, ni
+  dans le code, ni dans la documentation.
+- **`README.md` ne change que si le mainteneur le demande.** Une pull request de fonctionnalité n'y
+  touche pas (docs/positioning.md, « Updating the README »).
+- **Ne jamais « nettoyer » les chaînes `openclaw`.** Le nom du binaire externe et les alias lus à la
+  lecture sont porteurs.
 
 ## Frontend
 
-The desktop app is a WebView: no F5, no console. A frontend change is done only when it
-is visible in the running desktop app. Rebuild `dist` locally with `npm run build` in
-`dodaios/ui/web/frontend/`, check that the bundle the app serves contains the change,
-and only then report it live. Open windows reload themselves; never end a frontend
-change by asking for a restart. `dist` is not tracked on main; release tags carry their
-own build (docs/ci-pipeline.md, "Frontend bundle").
+L'app de bureau est une WebView : pas de F5, pas de console. Un changement de frontend n'est terminé
+que lorsqu'il est visible dans l'app de bureau en marche. Reconstruire `dist` en local avec `npm run
+build` dans `dodaios/ui/web/frontend/`, vérifier que le bundle servi par l'app contient le
+changement, et seulement alors le déclarer en service. Les fenêtres ouvertes se rechargent
+d'elles-mêmes ; ne jamais terminer un changement de frontend en demandant un redémarrage. `dist`
+n'est pas suivi sur main ; les tags de version portent leur propre build (docs/ci-pipeline.md, «
+Frontend bundle »).
 
-## Landing
+## Livraison
 
-Run `python scripts/agent_land.py` from your worktree. It never stashes or
-force-pushes. If the gate `shell-bash32` cannot run on a Windows box, run
-`python scripts/ci/run_gates.py` yourself and use `--skip-gates` only when everything
-else passes. Once the PR has auto-merge, stop; do not poll CI.
+Lancer `python scripts/agent_land.py` depuis son worktree. Il ne remise jamais et ne pousse jamais
+de force. Si le garde-fou `shell-bash32` ne peut pas tourner sur une machine Windows, lancer
+soi-même `python scripts/ci/run_gates.py` et n'utiliser `--skip-gates` que si tout le reste passe.
+Une fois la fusion automatique activée sur la PR, s'arrêter ; ne pas surveiller la CI.
 
-Check open PRs (`gh pr list --state open`) before you touch shared infrastructure.
+Vérifier les PR ouvertes (`gh pr list --state open`) avant de toucher à l'infrastructure partagée.
 
-A pull request that fixes an issue says `Fixes #<n>` in its body, so the merge closes
-the issue; one that only touches it says `Refs #<n>`. The done gate checks both
-(docs/agent-done-gate.md, "Issues").
+Une pull request qui corrige une issue écrit `Fixes #<n>` dans son corps, pour que la fusion ferme
+l'issue ; celle qui ne fait que la toucher écrit `Refs #<n>`. Le garde-fou de fin de tâche vérifie
+les deux (docs/agent-done-gate.md, « Issues »).
 
-## Ending a turn
+## Finir un tour
 
-You are done when `python scripts/agent_done_gate.py` says DONE; a Stop hook enforces
-it (docs/agent-done-gate.md).
+Vous avez terminé quand `python scripts/agent_done_gate.py` dit DONE ; un hook Stop l'impose
+(docs/agent-done-gate.md).
 
-A standing instruction from the user, the person you are working for. It is about how
-your turns end. A message with no tool call in it ends your turn, and the work stops
-there until you are asked to continue. The user has seen you end turns in four ways
-while work they asked for was still owed, and does not want any of them. One: a long
-summary of what was done that closes by announcing the next step and has no tool call,
-so the next thing never starts. Two: an offer to carry on with something unless the
-user would prefer otherwise, which stops to wait for an answer the user was not going
-to give. Three: a list of decisions for the user when, by your own account, none of
-them blocks the rest of the work. Four: deciding that this is a good place to report,
-because the turn has been long or a milestone is done. Status notes are welcome, and so
-are your recommendations on open decisions, but put them in the same message as your
-next tool call and carry on with whatever does not depend on the user's answer. If you
-notice yourself inviting the user to redirect you or offering to wait, delete it and do
-the next thing. The stops the user does want are the ones where nothing can move
-without them, or where the thing blocking you is deliberately protected from you. This
-does not override the need for confirmation on risky or destructive actions.
+Instruction permanente de l'utilisateur, la personne pour qui vous travaillez. Elle porte sur la
+façon dont vos tours se terminent. Un message sans appel d'outil termine votre tour, et le travail
+s'arrête là jusqu'à ce qu'on vous demande de continuer. L'utilisateur a vu vos tours se terminer de
+quatre façons alors que du travail demandé restait dû, et n'en veut aucune. Une : un long résumé de
+ce qui a été fait, qui se clôt en annonçant la suite sans aucun appel d'outil, si bien que la suite
+ne démarre jamais. Deux : une proposition de continuer sur quelque chose « sauf si l'utilisateur
+préfère autre chose », qui s'arrête pour attendre une réponse que l'utilisateur n'allait pas donner.
+Trois : une liste de décisions pour l'utilisateur alors que, de votre propre aveu, aucune ne bloque
+le reste du travail. Quatre : décider que c'est un bon moment pour faire un point, parce que le tour
+a été long ou qu'une étape est franchie. Les notes d'état sont bienvenues, tout comme vos
+recommandations sur les décisions ouvertes, mais mettez-les dans le même message que votre prochain
+appel d'outil et poursuivez tout ce qui ne dépend pas de sa réponse. Si vous vous surprenez à
+inviter l'utilisateur à vous rediriger ou à proposer d'attendre, supprimez-le et faites la chose
+suivante. Les arrêts que l'utilisateur veut sont ceux où plus rien ne peut avancer sans lui, ou ceux
+où ce qui vous bloque vous est délibérément protégé. Cela ne supprime pas la nécessité d'une
+confirmation pour les actions risquées ou destructrices.
 
-## Where the detail is
+## Pas de tests (règle du fork)
 
-| Topic | Doc |
+Ne jamais lancer un test et ne jamais en écrire un, quoi que disent les règles ci-dessus ou
+l'`AGENTS.md` d'un dossier : ni `pytest`, `npm test` ou `vitest`, ni `select_tests.py` ou
+`run_tests_parallel.py`, ni l'étape de tests de `agent_land.py`, ni tour de sonde ou essai à blanc
+pour vérifier un comportement. La seule vérification permise est un simple build : `npm run build`
+dans `dodaios/ui/web/frontend/` (vérification des types et bundle) et `pip install ./kael`. Lire la
+sortie du build, comme la vérification « le bundle contient le changement » de la section Frontend,
+reste permis. Un build qui échoue se corrige ; un comportement ne se vérifie jamais en l'exécutant.
+
+## Où trouver le détail
+
+| Sujet | Doc |
 |---|---|
-| CI tiers, merge queue, landing, releases, frontend bundle | docs/ci-pipeline.md |
-| Done gate, hooks, issues | docs/agent-done-gate.md |
-| Dev preview and the Dev app | docs/dev-preview.md, docs/dev-instance.md |
-| Platform parity (Windows, macOS, Linux) | docs/os-parity.md |
-| Architecture decisions | docs/adr/ |
-| Marketplace plugin auth | docs/marketplace/browser-auth-standard.md |
-| Risky-action policy | docs/risky-actions.md |
+| Niveaux de CI, file de fusion, livraison, versions, bundle frontend | docs/ci-pipeline.md |
+| Garde-fou de fin de tâche, hooks, issues | docs/agent-done-gate.md |
+| Aperçu de développement et app Dev | docs/dev-preview.md, docs/dev-instance.md |
+| Parité des plateformes (Windows, macOS, Linux) | docs/os-parity.md |
+| Décisions d'architecture | docs/adr/ |
+| Authentification des plugins du marketplace | docs/marketplace/browser-auth-standard.md |
+| Politique des actions risquées | docs/risky-actions.md |

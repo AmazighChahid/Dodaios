@@ -29,6 +29,8 @@ import { useHistoryPolling } from "@/hooks/useHistoryPolling";
 import { FolderCode } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { KAEL_CHAT_COLUMN } from "@/kael/layout/chatColumn"; // kael-hook: chat-width
+import { CallAuroraSlot } from "@/kael/callaurora/CallAuroraSlot"; // kael-hook: call-aurora
+import { useTopicDecide, useTopicThread } from "@/kael/topics/topicThread"; // kael-hook: topics
 
 // The one-time introduction after setup (components/onboarding/conversation):
 // it shows only while the backend says it is due, else the greeting.
@@ -91,6 +93,7 @@ function CallDock({
       data-call-state={active ? state : undefined}
       data-has-composer={hasComposer ? "true" : undefined}
     >
+      <CallAuroraSlot active={active} state={state} />{/* kael-hook: call-aurora */}
       <div className="selection-text-only relative z-10">{children}</div>
     </div>
   );
@@ -217,13 +220,13 @@ function ChatStageContent() {
   // A message just sent stands at the foot at once, before the backend has
   // recorded it (components/agentchat/outbox).
   const outbox = useAgentChat((s) => s.outbox);
-  const items = useMemo(() => withOutbox(recorded, outbox, activeSessionId), [recorded, outbox, activeSessionId]);
+  const items = useTopicThread(useMemo(() => withOutbox(recorded, outbox, activeSessionId), [recorded, outbox, activeSessionId]), activeSessionId); // kael-hook: topics
   const catalog = useAgentChat((s) => s.catalog);
   const catalogStale = useAgentChat((s) => s.catalogStale);
   const sending = useAgentChat((s) => s.busy);
   const sessionRunning = useAgentChat((s) => s.activeSession?.running === true);
   const opening = useAgentChat((s) => s.opening === true);
-  const decide = useAgentChat((s) => s.decide);
+  const decide = useTopicDecide(useAgentChat((s) => s.decide)); // kael-hook: topics
   const loadCatalog = useAgentChat((s) => s.loadCatalog);
   const loadSessions = useAgentChat((s) => s.loadSessions);
   const voiceThreadId = useEventStore((s) => (s.activeKind === "voice" ? s.activeThreadId : null));
