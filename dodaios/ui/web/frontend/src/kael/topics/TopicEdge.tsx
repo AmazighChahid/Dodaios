@@ -1,13 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useState, type ReactNode } from "react";
 
 import { AgentChatStoreProvider } from "@/components/agentchat/AgentChatStoreContext";
 import { cn } from "@/lib/utils";
 import type { AgentChatStoreHook } from "@/store/agentChat";
 import { markOf, useTopicColours } from "./topicThread";
 import { useTopicsStore } from "./topicsStore";
-
-/** How long a run's first row shows its topic's name once it comes into view. */
-const NAME_HOLD_MS = 2_600;
 
 /** A row as the timeline draws it (`DrawnRow` in components/agentchat/AgentTimeline.tsx). */
 interface DrawnLike {
@@ -63,7 +60,7 @@ function runStarts(rows: readonly DrawnLike[]): Set<string> {
  * own session: its approval, question and credential cards act there. Rows
  * of any other timeline (an agent's chat, a side thread's answer) are drawn
  * as they are. `rows` is every row the timeline draws, in order: the first
- * row of each run of a topic shows the topic's name as it comes into view.
+ * row of each run of a topic carries the topic's name as a heading.
  */
 export function topicEdge(drawn: DrawnLike, node: ReactNode, rows?: readonly DrawnLike[]): ReactNode {
   const mark = markOf(itemOf(drawn));
@@ -78,93 +75,65 @@ function TopicRow({ topic, store, runStart, children }: { topic: string; store?:
   const title = useTopicsStore((s) => (topic ? s.overview.topics.find((card) => card.topic_id === topic)?.title : undefined));
   // The main conversation's own rows (no colour) never show a name.
   const named = colour && title ? { colour, title } : null;
-  const ref = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState(false);
-  const [flash, replay] = useNameFlash(ref, Boolean(named) && runStart);
-  const row = (
+  const body = (
     <div
-      ref={ref}
       data-testid="kael-topic-row"
       data-topic={topic || "main"}
       className="relative min-w-0 border-l-[3px] pl-3"
       // The main conversation's own messages stay neutral: the edge is there, unpainted, so nothing shifts.
       style={{ borderLeftColor: colour ?? "transparent" }}
     >
-      {named && (
+      {named && !runStart && (
         <>
-          <TopicName title={named.title} colour={named.colour} shown={hovered || flash} />
+          {hovered && <TopicName title={named.title} colour={named.colour} floating />}
           {/* The edge's hover zone: the gutter beside it and the edge itself,
-              never the message. A tap on a touch screen shows the name a moment. */}
+              never the message. A tap on a touch screen toggles the name. */}
           <span
             aria-hidden
             data-testid="kael-topic-edge-hover"
             className="absolute inset-y-0 -left-5 w-[22px]"
             onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(true); }}
-            onPointerLeave={() => setHovered(false)}
-            onClick={replay}
+            onPointerLeave={(event) => { if (event.pointerType === "mouse") setHovered(false); }}
+            onClick={() => setHovered((shown) => !shown)}
           />
         </>
       )}
       {children}
     </div>
   );
+  // The first row of a run carries the topic's name as a heading over the
+  // edge, set horizontally and starting exactly where the edge starts.
+  const row = named && runStart ? (
+    <div className="min-w-0">
+      <TopicName title={named.title} colour={named.colour} />
+      {body}
+    </div>
+  ) : body;
   return store ? <AgentChatStoreProvider store={store}>{row}</AgentChatStoreProvider> : row;
 }
 
 /**
- * The topic's name, set vertically in the column's gutter just left of the
- * edge: out of the flow (nothing moves) and outside the message (no text is
- * covered), which holds on a phone too, where the gutter is all the room
- * there is. It fades in and out; a long name ends in an ellipsis.
+ * The topic's name, horizontal and left-aligned with the edge. As a run's
+ * heading it sits in the flow just above the edge; on another row of the run
+ * it floats over the row's top while the edge is hovered or tapped. A long
+ * name ends in an ellipsis.
  */
-function TopicName({ title, colour, shown }: { title: string; colour: string; shown: boolean }) {
+function TopicName({ title, colour, floating = false }: { title: string; colour: string; floating?: boolean }) {
   return (
-    <span
+    <div
       aria-hidden
       data-testid="kael-topic-name"
-      data-shown={shown ? "true" : undefined}
       title={title}
       className={cn(
-        "pointer-events-none absolute right-[calc(100%+9px)] top-1 z-10 max-h-60 select-none overflow-hidden text-ellipsis whitespace-nowrap",
-        "text-[11px] font-medium leading-none tracking-wide [writing-mode:vertical-rl]",
-        "transition-opacity ease-out motion-reduce:transition-none",
-        shown ? "opacity-90 duration-500" : "opacity-0 duration-700",
+        "max-w-full select-none truncate text-[11px] font-medium leading-4 tracking-wide",
+        floating
+          ? "pointer-events-none absolute -left-[3px] bottom-full z-10 rounded-sm bg-background/90 pr-1.5"
+          : "pb-0.5",
       )}
       style={{ color: colour }}
     >
       {title}
-    </span>
+    </div>
   );
-}
-
-/**
- * Whether a run's first row shows its name now: each time the row comes into
- * view it shows for `NAME_HOLD_MS`, then fades. `replay` shows it again (a
- * tap on the edge). Without IntersectionObserver it shows once, on mount.
- */
-function useNameFlash(ref: RefObject<HTMLElement | null>, enabled: boolean): [boolean, () => void] {
-  const [flash, setFlash] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  const show = useRef(() => {
-    setFlash(true);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setFlash(false), NAME_HOLD_MS);
-  }).current;
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  useEffect(() => {
-    const element = ref.current;
-    if (!enabled || !element) return;
-    if (typeof IntersectionObserver === "undefined") {
-      show();
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => { if (entries.some((entry) => entry.isIntersecting)) show(); },
-      // In view: past the bottom fifth of the screen, so the name shows where the eye is.
-      { rootMargin: "0px 0px -20% 0px" },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [enabled, ref, show]);
-  return [flash, show];
 }
