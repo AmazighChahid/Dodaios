@@ -25,6 +25,7 @@ import { withOutbox } from "@/components/agentchat/outbox";
 import { withoutAnsweredResults } from "@/components/agentchat/agentResults";
 import { withoutBackgroundNotices } from "@/components/agentchat/backgroundNotices";
 import type { TimelineItem } from "@/components/agentchat/reduce";
+import { finalOnlySource } from "@/kael/finalonly/finalOnly";
 import { startTopic, TopicRouteMissing, TOPIC_MESSAGE_NOTICE, TOPIC_MOVED_NOTICE, TOPIC_QUESTION_NOTICE, useTopicsStore, type Placement, type TopicCard, type TopicsOverview } from "./topicsStore";
 
 // ------------------------------------------------------------------ colours
@@ -287,8 +288,10 @@ const renamed = new WeakMap<object, TimelineItem>();
 
 export function markOf(item: object | undefined): { topic: string; store?: AgentChatStoreHook } | null {
   if (!marks || !item) return null;
-  const topic = marks.get(item);
-  return topic === undefined ? null : { topic, store: storeOfItem.get(item) };
+  // A turn redrawn with its final reply only (kael/finalonly) answers for the turn it stands for.
+  const source = marks.has(item) ? item : finalOnlySource(item) ?? item;
+  const topic = marks.get(source);
+  return topic === undefined ? null : { topic, store: storeOfItem.get(source) };
 }
 
 function itemTime(item: TimelineItem): number {

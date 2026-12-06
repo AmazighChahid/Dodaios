@@ -9,6 +9,15 @@
     height: 100%;
     overflow: hidden;
     overscroll-behavior: none;
+    /* The page never zooms (PHONE_VIEWPORT in usePhoneLayout): no text inflation on rotation. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  /* Panning only: no double-tap zoom, and no pinch zoom where the browser honours touch-action.
+     Drawing surfaces that set touch-action: none keep every pointer for themselves. */
+  html,
+  body {
+    touch-action: pan-x pan-y;
   }
   body {
     position: fixed;

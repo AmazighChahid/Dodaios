@@ -46,6 +46,7 @@ import { cn } from "@/lib/utils";
 import { isTopicNotice, TopicNotice } from "@/kael/topics/TopicNotice"; // kael-hook: topics
 import { topicEdge } from "@/kael/topics/TopicEdge"; // kael-hook: topics
 import { DocumentLook, WorkingLine } from "@/kael/sharedlook/documentLook"; // kael-hook: shared-look
+import { useFinalOnlyItems } from "@/kael/finalonly/finalOnly"; // kael-hook: final-only
 
 /** Shared transcript shell; the work trace owns all execution presentation. */
 export function AgentTimeline({
@@ -106,6 +107,7 @@ export function AgentTimeline({
   /** Whether pictures in the transcript are drawn, or listed as files (a name and a download link). */
   pictures?: PictureDisplay;
 }) {
+  items = useFinalOnlyItems(items); // kael-hook: final-only
   const t = useT();
   // On the rail look an agent's answer to a working turn is a quiet line in
   // that turn's trace, so the reply stays the last thing in the chat.
