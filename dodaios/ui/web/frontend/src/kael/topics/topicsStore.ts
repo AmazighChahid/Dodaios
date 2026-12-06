@@ -27,6 +27,11 @@ export interface TopicCard {
   last_from: "assistant" | "person" | "";
   updated_ms: number;
   created_ms: number;
+  /**
+   * The person archived it: no chip, the router sends it nothing new. Its
+   * messages stay in the merged thread and its work goes on.
+   */
+  archived?: boolean;
 }
 
 /** Where one routed message went. */
@@ -62,6 +67,12 @@ export async function moveTopicMessage(messageId: string, topicId: string, title
   return res.json();
 }
 
+/** Archive a topic on the server (every device stops showing its chip). */
+export async function archiveTopic(topicId: string): Promise<void> {
+  const res = await fetch(`/api/agent-chat/kael/topics/${encodeURIComponent(topicId)}/archive`, { method: "POST" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+}
+
 /** The person's answer to a topic question; a 409 (already answered or sent by default) is no failure. */
 export async function answerTopicQuestion(questionId: string, choice: "topic" | "new"): Promise<void> {
   const res = await fetch(`/api/agent-chat/kael/topics/questions/${encodeURIComponent(questionId)}/answer`, {
@@ -77,11 +88,21 @@ interface TopicsStore {
   /** A read is on its way. */
   loading: boolean;
   refresh: () => Promise<void>;
+  /** Hide a topic's chip at once, then archive it on the server; a failure shows it again. */
+  archive: (topicId: string) => Promise<void>;
 }
 
 let inflight: Promise<void> | null = null;
 
-export const useTopicsStore = create<TopicsStore>((set) => ({
+/** Archived here, not yet confirmed by a read: a poll that was already on its way keeps them hidden. */
+const archiving = new Set<string>();
+
+function withArchived(overview: TopicsOverview): TopicsOverview {
+  if (!archiving.size) return overview;
+  return { ...overview, topics: overview.topics.map((topic) => (archiving.has(topic.topic_id) && !topic.archived ? { ...topic, archived: true } : topic)) };
+}
+
+export const useTopicsStore = create<TopicsStore>((set, get) => ({
   overview: EMPTY,
   loading: false,
   refresh: () => {
@@ -89,7 +110,7 @@ export const useTopicsStore = create<TopicsStore>((set) => ({
     inflight ??= (async () => {
       set({ loading: true });
       try {
-        set({ overview: await fetchTopics() });
+        set({ overview: withArchived(await fetchTopics()) });
       } catch (err) {
         // The cards keep what they showed; the next poll tries again.
         console.info("Topic branches could not be read.", err);
@@ -99,6 +120,23 @@ export const useTopicsStore = create<TopicsStore>((set) => ({
       }
     })();
     return inflight;
+  },
+  archive: async (topicId) => {
+    archiving.add(topicId);
+    set({ overview: withArchived(get().overview) });
+    try {
+      await archiveTopic(topicId);
+    } catch (err) {
+      console.info("The topic could not be archived.", err);
+      archiving.delete(topicId);
+      const { overview } = get();
+      set({ overview: { ...overview, topics: overview.topics.map((topic) => (topic.topic_id === topicId ? { ...topic, archived: false } : topic)) } });
+      await get().refresh();
+      return;
+    }
+    // Every read from now on carries `archived` from the server.
+    await get().refresh();
+    archiving.delete(topicId);
   },
 }));
 

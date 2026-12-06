@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import { fill, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useAgentChatStore } from "@/store/agentChat";
@@ -71,15 +71,19 @@ export function TopicsBar({ enabled }: { enabled: boolean }) {
   if (!enabled || !activeId) return null;
   const branch = branchOf(overview, activeId);
   if (branch) return <BranchHeader branch={branch} mainId={overview.session_id} />;
-  if (activeId === overview.session_id && overview.topics.length) return <TopicChips topics={overview.topics} />;
-  return null;
+  if (activeId !== overview.session_id) return null;
+  // An archived topic has no chip; its messages stay in the thread.
+  const shown = overview.topics.filter((topic) => !topic.archived);
+  return shown.length ? <TopicChips topics={shown} /> : null;
 }
 
 /**
  * The topic chips over the merged thread: one per topic, in its colour. A tap
  * shows only that topic's messages (and sends the composer's next message
  * straight into it); a second tap, or "All", shows every message again. A dot
- * on a chip: a reply landed in that topic while it was not shown.
+ * on a chip: a reply landed in that topic while it was not shown. The cross on
+ * a chip (on hover or keyboard focus, and always on the selected chip, so a
+ * touch screen reaches it) archives the topic: the chip goes, on every device.
  */
 export function TopicChips({ topics }: { topics: TopicCard[] }) {
   const t = useT();
@@ -89,6 +93,11 @@ export function TopicChips({ topics }: { topics: TopicCard[] }) {
   // The order the colours were given in: a chip does not jump when its topic moves.
   const ordered = [...topics].sort((a, b) => a.created_ms - b.created_ms || a.topic_id.localeCompare(b.topic_id));
   const selected = filter ? topics.find((topic) => topic.topic_id === filter) : undefined;
+  const archive = (topicId: string) => {
+    // Its chip goes at once: the thread shows every topic again rather than an empty filter.
+    if (useTopicThreadStore.getState().filter === topicId) useTopicThreadStore.getState().setFilter(null);
+    void useTopicsStore.getState().archive(topicId);
+  };
   return (
     <section data-testid="kael-topics" aria-label={t("kael.topics.heading")} className={cn("mx-auto w-full max-w-[720px] shrink-0 px-3 sm:px-6", UNDER_BADGE)}>
       <div role="toolbar" aria-label={t("kael.topics.filter_hint")} className="flex items-center gap-1.5 overflow-x-auto overscroll-contain pb-1.5 pr-10 [scrollbar-width:none]">
@@ -105,36 +114,56 @@ export function TopicChips({ topics }: { topics: TopicCard[] }) {
           const on = filter === topic.topic_id;
           const colour = colours.get(topic.topic_id);
           return (
-            <button
-              key={topic.topic_id}
-              type="button"
-              onClick={() => toggleTopicFilter(topic.topic_id)}
-              aria-pressed={on}
-              title={`${topic.title} · ${t(`kael.topics.state_${topic.state}`)}${topic.last_line ? `\n${topic.last_line}` : ""}`}
-              data-testid="kael-topic-chip"
-              data-topic={topic.topic_id}
-              data-state={topic.state}
-              className={cn(CHIP, "relative max-w-[220px]", on ? CHIP_ON : CHIP_OFF)}
-              style={on ? { borderColor: colour, boxShadow: `inset 0 0 0 1px ${colour}` } : undefined}
-            >
-              <span
-                aria-hidden
-                className={cn("h-2.5 w-2.5 shrink-0 rounded-full", topic.state === "running" && "animate-pulse motion-reduce:animate-none")}
-                style={{ backgroundColor: colour }}
-              />
-              <span className="min-w-0 truncate">{topic.title}</span>
-              {(topic.state === "waiting" || topic.state === "blocked") && (
-                <span aria-hidden className={cn("h-1.5 w-1.5 shrink-0 rounded-full", STATE_DOT[topic.state])} />
-              )}
-              {unread[topic.topic_id] && !on && (
+            <span key={topic.topic_id} className="group relative inline-flex shrink-0">
+              <button
+                type="button"
+                onClick={() => toggleTopicFilter(topic.topic_id)}
+                aria-pressed={on}
+                title={`${topic.title} · ${t(`kael.topics.state_${topic.state}`)}${topic.last_line ? `\n${topic.last_line}` : ""}`}
+                data-testid="kael-topic-chip"
+                data-topic={topic.topic_id}
+                data-state={topic.state}
+                className={cn(CHIP, "relative max-w-[220px]", on ? cn(CHIP_ON, "pr-8") : CHIP_OFF)}
+                style={on ? { borderColor: colour, boxShadow: `inset 0 0 0 1px ${colour}` } : undefined}
+              >
                 <span
-                  data-testid="kael-topic-unread"
-                  className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-background bg-primary"
-                >
-                  <span className="sr-only">{t("kael.topics.new_reply")}</span>
-                </span>
-              )}
-            </button>
+                  aria-hidden
+                  className={cn("h-2.5 w-2.5 shrink-0 rounded-full", topic.state === "running" && "animate-pulse motion-reduce:animate-none")}
+                  style={{ backgroundColor: colour }}
+                />
+                <span className="min-w-0 truncate">{topic.title}</span>
+                {(topic.state === "waiting" || topic.state === "blocked") && (
+                  <span aria-hidden className={cn("h-1.5 w-1.5 shrink-0 rounded-full", STATE_DOT[topic.state])} />
+                )}
+                {unread[topic.topic_id] && !on && (
+                  <span
+                    data-testid="kael-topic-unread"
+                    className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-background bg-primary"
+                  >
+                    <span className="sr-only">{t("kael.topics.new_reply")}</span>
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => archive(topic.topic_id)}
+                aria-label={fill(t("kael.topics.archive"), { title: topic.title })}
+                title={t("kael.topics.archive_hint")}
+                data-testid="kael-topic-archive"
+                data-topic={topic.topic_id}
+                className={cn(
+                  "absolute right-1 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full",
+                  "bg-secondary text-muted-foreground transition-opacity hover:bg-border hover:text-foreground-strong active:bg-border",
+                  "focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  // Hidden until hover (only where there is one: a tap never leaves it stuck) or keyboard focus.
+                  on
+                    ? "opacity-100"
+                    : "pointer-events-none opacity-0 focus-visible:pointer-events-auto [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100",
+                )}
+              >
+                <X aria-hidden className="h-3.5 w-3.5" />
+              </button>
+            </span>
           );
         })}
       </div>

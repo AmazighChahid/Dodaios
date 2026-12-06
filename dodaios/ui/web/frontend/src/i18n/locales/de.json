@@ -12599,7 +12599,9 @@
       "ask_question": "Gehört das zu „{title}“ oder ist es ein neues Thema?",
       "ask_new": "Neues Thema",
       "ask_default": "Ohne Antwort geht es in {minutes} Min. zu „{title}“.",
-      "ask_failed": "Die Antwort konnte nicht gesendet werden."
+      "ask_failed": "Die Antwort konnte nicht gesendet werden.",
+      "archive": "{title} archivieren",
+      "archive_hint": "Thema archivieren: der Chip verschwindet, die Nachrichten bleiben im Gespräch"
     }
   }
 }
