@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
 import { fill, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { KAEL_CHAT_COLUMN } from "@/kael/layout/chatColumn";
 import { useAgentChatStore } from "@/store/agentChat";
 import { branchOf, useTopicsStore, type TopicCard, type TopicState } from "./topicsStore";
 
@@ -98,7 +99,7 @@ export function TopicCards({ topics }: { topics: TopicCard[] }) {
   const working = topics.filter((topic) => topic.state === "running").length;
   const waiting = topics.filter((topic) => topic.state === "waiting" || topic.state === "blocked").length;
   return (
-    <section data-testid="kael-topics" aria-label={t("kael.topics.heading")} className={cn("mx-auto w-full max-w-[720px] shrink-0 px-3 sm:px-6", UNDER_BADGE)}>
+    <section data-testid="kael-topics" aria-label={t("kael.topics.heading")} className={cn("mx-auto w-full shrink-0 px-3 sm:px-6", KAEL_CHAT_COLUMN, UNDER_BADGE)}>
       <button
         type="button"
         onClick={toggle}
@@ -147,7 +148,7 @@ export function TopicCards({ topics }: { topics: TopicCard[] }) {
 export function BranchHeader({ branch, mainId }: { branch: TopicCard; mainId: string }) {
   const t = useT();
   return (
-    <div data-testid="kael-branch-header" className={cn("mx-auto flex w-full max-w-[720px] shrink-0 items-center gap-2 px-3 pb-1 pr-12 sm:px-6", UNDER_BADGE)}>
+    <div data-testid="kael-branch-header" className={cn("mx-auto flex w-full shrink-0 items-center gap-2 px-3 pb-1 pr-12 sm:px-6", KAEL_CHAT_COLUMN, UNDER_BADGE)}>
       <button
         type="button"
         onClick={() => openConversation(mainId)}
