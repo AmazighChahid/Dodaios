@@ -12595,7 +12595,11 @@
       "all": "Tudo",
       "filter_hint": "Ver um tema",
       "new_reply": "Nova resposta",
-      "sending_to": "Suas mensagens vão para “{title}”"
+      "sending_to": "Suas mensagens vão para “{title}”",
+      "ask_question": "Isto é sobre “{title}” ou um assunto novo?",
+      "ask_new": "Assunto novo",
+      "ask_default": "Sem resposta, vai para “{title}” em {minutes} min.",
+      "ask_failed": "Não foi possível enviar a resposta."
     }
   }
 }

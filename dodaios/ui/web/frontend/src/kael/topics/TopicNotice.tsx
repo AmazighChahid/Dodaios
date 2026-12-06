@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
-import { CornerDownRight, Filter, Plus } from "lucide-react";
+import { CornerDownRight, Filter, HelpCircle, Plus } from "lucide-react";
 import type { NoticeItem, TimelineItem } from "@/components/agentchat/reduce";
 import { OWN_NOTICE_KINDS } from "@/components/agentchat/backgroundLine";
 import { OWN_BUBBLE } from "@/components/agentchat/LeadReply";
@@ -7,14 +7,16 @@ import { fill, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { toggleTopicFilter, useTopicColours, useTopicThreadStore } from "./topicThread";
 import {
+  answerTopicQuestion,
   moveTopicMessage,
   TOPIC_MESSAGE_NOTICE,
   TOPIC_MOVED_NOTICE,
   TOPIC_MOVED_OUT_NOTICE,
+  TOPIC_QUESTION_NOTICE,
   useTopicsStore,
 } from "./topicsStore";
 
-const KINDS = new Set([TOPIC_MESSAGE_NOTICE, TOPIC_MOVED_NOTICE, TOPIC_MOVED_OUT_NOTICE]);
+const KINDS = new Set([TOPIC_MESSAGE_NOTICE, TOPIC_MOVED_NOTICE, TOPIC_MOVED_OUT_NOTICE, TOPIC_QUESTION_NOTICE]);
 
 // The timeline draws these itself (TopicNotice): they never fold into a
 // "N updates from ..." background line. Registered here, where the timeline's
@@ -34,10 +36,13 @@ function str(value: unknown): string {
  * How a topic notice reads in the merged thread: a routed message is the
  * person's own bubble with the label of its topic (a tap on the label, or a
  * right click on the bubble, moves it); a message moved out of a topic is one
- * line saying where it went. The "moved" record only updates the label.
+ * line saying where it went. The "moved" record only updates the label. A
+ * question ("topic X or a new subject?") is the bubble with two one-tap
+ * answers, and becomes a routed message once answered.
  */
 export function TopicNotice({ item }: { item: NoticeItem }) {
   if (item.kind === TOPIC_MESSAGE_NOTICE) return <RoutedMessage item={item} />;
+  if (item.kind === TOPIC_QUESTION_NOTICE) return <TopicQuestion item={item} />;
   if (item.kind === TOPIC_MOVED_OUT_NOTICE) return <MovedOut item={item} />;
   return null;
 }
@@ -55,6 +60,61 @@ function MovedOut({ item }: { item: NoticeItem }) {
         </button>
       )}
     </p>
+  );
+}
+
+function TopicQuestion({ item }: { item: NoticeItem }) {
+  const t = useT();
+  const questionId = str(item.data.question_id);
+  const answered = useTopicsStore((s) => Boolean(s.overview.messages[questionId]));
+  const refresh = useTopicsStore((s) => s.refresh);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (answered) return <RoutedMessage item={item} />;
+
+  const title = str(item.data.title);
+  const waitS = typeof item.data.wait_s === "number" ? item.data.wait_s : 600;
+  const answer = async (choice: "topic" | "new") => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await answerTopicQuestion(questionId, choice);
+      await refresh();
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const choice = cn(
+    "max-w-full truncate rounded-full border border-border px-3 py-2 text-sm font-medium",
+    "hover:bg-secondary active:bg-secondary disabled:opacity-50",
+  );
+
+  return (
+    <div className="flex min-w-0 flex-col items-end gap-1" data-message-id={item.id} data-testid="kael-topic-question">
+      <div className={cn("text-[15px] leading-[23px] [overflow-wrap:anywhere]", OWN_BUBBLE)}>{item.text}</div>
+      <div role="group" className="flex w-full max-w-[min(100%,420px)] flex-col gap-2 rounded-xl border border-border bg-card p-2.5 text-sm shadow-sm">
+        <p className="flex items-start gap-1.5 font-medium">
+          <HelpCircle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0">{fill(t("kael.topics.ask_question"), { title })}</span>
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" disabled={busy} onClick={() => void answer("topic")} data-testid="kael-topic-answer-topic"
+            className={cn(choice, "inline-flex items-center gap-1.5")}>
+            <MoveDot topicId={str(item.data.topic_id)} />
+            <span className="min-w-0 truncate">{title}</span>
+          </button>
+          <button type="button" disabled={busy} onClick={() => void answer("new")} data-testid="kael-topic-answer-new"
+            className={cn(choice, "inline-flex items-center gap-1 border-dashed")}>
+            <Plus aria-hidden className="h-3.5 w-3.5" />
+            {t("kael.topics.ask_new")}
+          </button>
+        </div>
+        <p className="text-xs text-muted-foreground">{fill(t("kael.topics.ask_default"), { title, minutes: String(Math.round(waitS / 60)) })}</p>
+        {failed && <p role="alert" className="text-xs text-destructive">{t("kael.topics.ask_failed")}</p>}
+      </div>
+    </div>
   );
 }
 

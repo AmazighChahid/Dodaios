@@ -12,6 +12,11 @@ The main conversation keeps:
 
 * one ``kael_topic_message`` notice per routed message: the message and the
   label of its branch, which the person can move (:func:`move_message`);
+* one ``kael_topic_question`` notice per message the router was unsure about:
+  "topic X or a new subject?", answered with one tap (:func:`answer_question`).
+  The message waits in the store until then; unanswered after
+  :data:`ASK_WAIT_S`, or when the person sends their next message, it goes to
+  topic X, where it would have gone by default (:func:`settle_questions`);
 * in every one of its turns, a digest of each branch (:func:`main_note`): title,
   state and the last exchanges, so it answers "where are we on X" from the
   branch itself, and the routes to read a whole branch or act in one.
@@ -28,7 +33,7 @@ import re
 from typing import Any, Final
 
 from dodaios_kael.topics import routing
-from dodaios_kael.topics.store import RoutedMessage, Topic, get_store
+from dodaios_kael.topics.store import RoutedMessage, Topic, TopicQuestion, get_store, now_ms
 
 log = logging.getLogger("dodaios_kael")
 
@@ -39,6 +44,9 @@ BRANCH_STATUS: Final[str] = "topic"
 MESSAGE_NOTICE: Final[str] = "kael_topic_message"
 MOVED_NOTICE: Final[str] = "kael_topic_moved"
 MOVED_OUT_NOTICE: Final[str] = "kael_topic_moved_out"
+QUESTION_NOTICE: Final[str] = "kael_topic_question"
+#: How long a question waits for the person before the message goes to topic X (seconds).
+ASK_WAIT_S: Final[float] = 10 * 60.0
 #: Card states.
 RUNNING, WAITING, BLOCKED, DONE = "running", "waiting", "blocked", "done"
 
@@ -187,6 +195,8 @@ def overview(svc: Any, parent_id: str) -> dict[str, Any]:
         }
         for message in store.messages(parent_id)
     }
+    # A question the person answered (or that took its default) is a routed
+    # message under the question's id: its card turns into the message's label.
     return {"session_id": parent_id, "topics": cards, "messages": messages}
 
 
@@ -294,8 +304,11 @@ async def open_topic(svc: Any, parent_id: str, title: str) -> Topic:
 def _views(svc: Any, parent_id: str) -> list[routing.TopicView]:
     store = get_store()
     by_topic: dict[str, list[str]] = {}
-    for message in store.messages(parent_id, limit=200):
+    routed = store.messages(parent_id, limit=200)
+    for message in routed:
         by_topic.setdefault(message.topic_id, []).append(message.text)
+    previous = routed[-1].topic_id if routed else ""
+    openers = store.openers(parent_id)
     views = []
     for topic in store.topics(parent_id):
         recent = by_topic.get(topic.topic_id, [])[-_RECENT_FOR_ROUTING:]
@@ -304,7 +317,16 @@ def _views(svc: Any, parent_id: str) -> list[routing.TopicView]:
         if last:
             recent = [*recent, last[-400:]]
         active = max([topic.updated_ms, *(stamp for _, _, stamp in said)])
-        views.append(routing.TopicView(topic.topic_id, topic.title, recent, active))
+        views.append(
+            routing.TopicView(
+                topic.topic_id,
+                topic.title,
+                recent,
+                active,
+                previous=topic.topic_id == previous,
+                about=openers.get(topic.topic_id, ""),
+            )
+        )
     return views
 
 
@@ -330,18 +352,31 @@ async def route_message(
 ) -> dict[str, Any] | None:
     """Send a message of the main conversation into its branch; ``None`` = main answers.
 
-    Raises what ``send`` raises; a branch opened for the message stays (the
-    person sees it and can send again).
+    When the router is unsure whether the message continues the previous topic
+    or starts a new subject, the message is held and the person is asked
+    (``asked`` in the answer). Raises what ``send`` raises; a branch opened for
+    the message stays (the person sees it and can send again).
     """
     display = _display(text, attachments)
     if not display:
         return None
+    # The person moved on without answering: earlier messages take their default
+    # first, so they stay in the order they were sent.
+    await settle_questions(svc, parent_id)
     views = await asyncio.to_thread(_views, svc, parent_id)
     decision = await routing.decide(display, views)
     if decision.target == routing.MAIN:
         return None
     store = get_store()
-    topic = store.topic(decision.target) if decision.target != routing.NEW else None
+    if decision.target == routing.ASK:
+        candidate = store.topic(decision.topic_id)
+        if candidate is not None:
+            return await _ask(
+                svc, parent_id, candidate, decision, text, display, attachments, tool_choices
+            )
+    topic = (
+        store.topic(decision.target) if decision.target not in (routing.NEW, routing.ASK) else None
+    )
     if topic is None:
         topic = await open_topic(svc, parent_id, decision.title or routing.title_from(display))
     turn_id, queue_id = await _send(svc, topic.session_id, text, attachments, tool_choices)
@@ -369,6 +404,158 @@ async def route_message(
         "turn_id": turn_id,
         "queued": bool(queue_id),
     }
+
+
+# ---------------------------------------------------------------- asking
+
+
+class QuestionSettled(Exception):
+    """The question was already answered, or took its default."""
+
+
+#: Timers of the open questions (a reference keeps each task alive).
+_timers: set[asyncio.Task[None]] = set()
+
+
+async def _ask(
+    svc: Any,
+    parent_id: str,
+    candidate: Topic,
+    decision: routing.Decision,
+    text: str,
+    display: str,
+    attachments: list[dict[str, Any]] | None,
+    tool_choices: list[str] | None,
+) -> dict[str, Any]:
+    """Hold the message and ask the person: topic ``candidate`` or a new subject?"""
+    new_title = decision.title or routing.title_from(display)
+    question = get_store().add_question(
+        parent_id,
+        display,
+        text,
+        candidate.topic_id,
+        new_title,
+        attachments=attachments,
+        tool_choices=tool_choices,
+    )
+    await svc.post_notice(
+        parent_id,
+        {
+            "kind": QUESTION_NOTICE,
+            "question_id": question.question_id,
+            # The routed message it becomes keeps this id (its label, its moves).
+            "message_id": question.question_id,
+            "topic_id": candidate.topic_id,
+            "title": candidate.title,
+            "branch_session": candidate.session_id,
+            "new_title": new_title,
+            "wait_s": int(ASK_WAIT_S),
+            "text": display,
+            "via": decision.via,
+        },
+    )
+    timer = asyncio.get_running_loop().create_task(_default_later(svc, question.question_id))
+    _timers.add(timer)
+    timer.add_done_callback(_timers.discard)
+    return {
+        "message_id": question.question_id,
+        "question_id": question.question_id,
+        "asked": True,
+        "topic_id": candidate.topic_id,
+        "branch_session": candidate.session_id,
+        "title": candidate.title,
+        "new_title": new_title,
+        "turn_id": "",
+        "queued": False,
+    }
+
+
+async def _default_later(svc: Any, question_id: str) -> None:
+    await asyncio.sleep(ASK_WAIT_S)
+    try:
+        await answer_question(svc, question_id, new=False, via="default")
+    except QuestionSettled:
+        return  # the person answered in time
+    except Exception:  # noqa: BLE001 - the question still waits; the next read settles it
+        log.warning("kael topics: question %s not settled", question_id, exc_info=True)
+
+
+async def answer_question(
+    svc: Any, question_id: str, *, new: bool, via: str = "person"
+) -> dict[str, Any]:
+    """Send a held message where the person said: topic X, or a new topic.
+
+    The message becomes a routed message under the question's id, so its card in
+    the main conversation turns into its label (movable as any other). Raises
+    :class:`LookupError` for an unknown question, :class:`QuestionSettled` when
+    it was already routed, and what ``send`` raises (the question then waits again).
+    """
+    store = get_store()
+    question = store.question(question_id)
+    if question is None:
+        raise LookupError("question")
+    if not store.claim_question(question_id):
+        raise QuestionSettled(question_id)
+    try:
+        topic = None if new else store.topic(question.topic_id)
+        if topic is None:
+            title = question.new_title or routing.title_from(question.text)
+            topic = await open_topic(svc, question.parent_session, title)
+        turn_id, queue_id = await _send(
+            svc,
+            topic.session_id,
+            question.body,
+            question.attachments or None,
+            question.tool_choices,
+        )
+    except BaseException:
+        store.release_question(question_id)
+        raise
+    store.add_message(
+        question.parent_session,
+        topic.topic_id,
+        question.text,
+        queue_id=queue_id,
+        turn_id=turn_id,
+        message_id=question.question_id,
+    )
+    store.finish_question(question_id)
+    store.touch(topic.topic_id)
+    log.info("kael topics: question %s answered (%s) -> %s", question_id, via, topic.topic_id)
+    return {
+        "message_id": question.question_id,
+        "question_id": question.question_id,
+        "topic_id": topic.topic_id,
+        "branch_session": topic.session_id,
+        "title": topic.title,
+        "turn_id": turn_id,
+        "queued": bool(queue_id),
+        "via": via,
+    }
+
+
+async def settle_questions(svc: Any, parent_id: str, *, older_than_s: float = 0.0) -> int:
+    """Send the conversation's pending questions to their default topic.
+
+    ``older_than_s`` keeps the younger ones waiting (the overview's read, which
+    settles questions whose timer did not survive a restart). How many were sent.
+    """
+    store = get_store()
+    pending: list[TopicQuestion] = await asyncio.to_thread(store.pending_questions, parent_id)
+    limit = now_ms() - int(older_than_s * 1000)
+    settled = 0
+    for question in pending:
+        if older_than_s and question.created_ms > limit:
+            continue
+        try:
+            await answer_question(svc, question.question_id, new=False, via="default")
+        except QuestionSettled:
+            continue  # answered meanwhile
+        except Exception:  # noqa: BLE001 - it waits again; never blocks the next message
+            log.warning("kael topics: question %s not settled", question.question_id, exc_info=True)
+            continue
+        settled += 1
+    return settled
 
 
 async def _take_out(svc: Any, topic: Topic, message: RoutedMessage) -> None:

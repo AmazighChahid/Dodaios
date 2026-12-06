@@ -8,8 +8,10 @@ Two patches, no upstream file touched (the logic is in ``dodaios_kael.topics``):
   conversation itself (a question about the topics, a greeting) goes on as
   shipped. The answer carries ``aside`` (the routed message's id): the
   frontend then draws no turn of the main conversation for it
-  (``store/agentChat.ts``). The routes the topic cards and the main
-  conversation use are added under ``/api/agent-chat/kael/topics``.
+  (``store/agentChat.ts``). When the router asks the person "topic X or a
+  new subject?", ``topic.asked`` is set and the message waits for the answer
+  (``POST /kael/topics/questions/{id}/answer``). The routes the topic cards and
+  the main conversation use are added under ``/api/agent-chat/kael/topics``.
 * ``dodaios.agent_chat.side_threads``: ``context_note`` also tells a branch's
   turn that it is a branch (with the main conversation's brief on its first
   turn), and ``running_note`` also gives each main-conversation turn the
@@ -22,7 +24,7 @@ Two patches, no upstream file touched (the logic is in ``dodaios_kael.topics``):
 import asyncio
 import logging
 from types import ModuleType
-from typing import Any
+from typing import Any, Literal
 
 log = logging.getLogger("dodaios_kael")
 
@@ -149,6 +151,10 @@ def apply_routes(module: ModuleType) -> None:
     class TopicMessage(BaseModel):
         text: str = Field(min_length=1, max_length=20_000)
 
+    class AnswerQuestion(BaseModel):
+        #: ``topic``: the topic the question named; ``new``: a new topic.
+        choice: Literal["topic", "new"]
+
     class MoveMessage(BaseModel):
         #: The branch to move it to; empty opens a new branch.
         topic_id: str = Field(default="", max_length=64)
@@ -173,6 +179,11 @@ def apply_routes(module: ModuleType) -> None:
         main = await _main_id(svc, session_id)
         if not main:
             return {"session_id": "", "topics": [], "messages": {}}
+        try:
+            # A question whose timer did not survive a restart takes its default here.
+            await topics.settle_questions(svc, main, older_than_s=topics.ASK_WAIT_S)
+        except Exception:  # noqa: BLE001 - the cards still show; the next read tries again
+            log.warning("kael topics: questions of %s not settled", main, exc_info=True)
         return await asyncio.to_thread(topics.overview, svc, main)
 
     def _topic(topic_id: str) -> Any:
@@ -207,6 +218,20 @@ def apply_routes(module: ModuleType) -> None:
         except (NoSuchSession, QueueFull, SessionBusy, PermissionError, ValueError) as exc:
             raise _http(exc) from exc
 
+    async def answer_question(
+        question_id: str, body: AnswerQuestion, request: Request
+    ) -> dict[str, Any]:
+        """Answer "topic X or a new subject?": the held message goes where the person said."""
+        svc = await _r._async_service(request)  # noqa: SLF001
+        try:
+            return await topics.answer_question(svc, question_id, new=body.choice == "new")
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail="question not found") from exc
+        except topics.QuestionSettled as exc:
+            raise HTTPException(status_code=409, detail="already answered") from exc
+        except (NoSuchSession, QueueFull, SessionBusy, PermissionError, ValueError) as exc:
+            raise _http(exc) from exc
+
     router.add_api_route(
         "/kael/topics",
         list_topics,
@@ -235,6 +260,13 @@ def apply_routes(module: ModuleType) -> None:
         methods=["POST"],
         operation_id="kael_topic_move",
         summary="Move a routed message to another topic branch",
+    )
+    router.add_api_route(
+        "/kael/topics/questions/{question_id}/answer",
+        answer_question,
+        methods=["POST"],
+        operation_id="kael_topic_answer",
+        summary="Answer whether a held message continues a topic or starts a new one",
     )
 
 

@@ -12595,7 +12595,11 @@
       "all": "全部",
       "filter_hint": "只看一个主题",
       "new_reply": "新回复",
-      "sending_to": "你的消息将发送到“{title}”"
+      "sending_to": "你的消息将发送到“{title}”",
+      "ask_question": "这是关于“{title}”，还是一个新话题？",
+      "ask_new": "新话题",
+      "ask_default": "如无回答，{minutes} 分钟后归入“{title}”。",
+      "ask_failed": "无法发送回答。"
     }
   }
 }

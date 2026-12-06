@@ -19,7 +19,7 @@ import { withOutbox } from "@/components/agentchat/outbox";
 import { withoutAnsweredResults } from "@/components/agentchat/agentResults";
 import { withoutBackgroundNotices } from "@/components/agentchat/backgroundNotices";
 import type { TimelineItem } from "@/components/agentchat/reduce";
-import { TOPIC_MESSAGE_NOTICE, TOPIC_MOVED_NOTICE, useTopicsStore, type TopicCard, type TopicsOverview } from "./topicsStore";
+import { TOPIC_MESSAGE_NOTICE, TOPIC_MOVED_NOTICE, TOPIC_QUESTION_NOTICE, useTopicsStore, type TopicCard, type TopicsOverview } from "./topicsStore";
 
 // ------------------------------------------------------------------ colours
 
@@ -210,19 +210,39 @@ function replies(items: readonly TimelineItem[]): number {
   return count;
 }
 
-/** The topic a routed message of the main conversation is in now (after a move too). */
+/**
+ * The topic a routed message of the main conversation is in now (after a move
+ * too). A question ("topic X or a new subject?") is in a topic once answered.
+ */
 function routedTopic(item: TimelineItem, overview: TopicsOverview): string | null {
-  if (item.type !== "notice" || item.kind !== TOPIC_MESSAGE_NOTICE) return null;
+  if (item.type !== "notice") return null;
   const messageId = str(item.data.message_id);
+  if (item.kind === TOPIC_QUESTION_NOTICE) return overview.messages[messageId]?.topic_id ?? null;
+  if (item.kind !== TOPIC_MESSAGE_NOTICE) return null;
   return overview.messages[messageId]?.topic_id ?? str(item.data.topic_id);
 }
 
+/** A question still waiting for the person's tap: shown whatever chip is selected. */
+function pendingQuestion(item: TimelineItem, overview: TopicsOverview): boolean {
+  return item.type === "notice" && item.kind === TOPIC_QUESTION_NOTICE && !overview.messages[str(item.data.message_id)];
+}
+
+/** The branch session a main-conversation notice's message went to, "" for none yet. */
+function noticeSession(item: TimelineItem, overview: TopicsOverview): string {
+  if (item.type !== "notice") return "";
+  if (item.kind === TOPIC_MESSAGE_NOTICE || item.kind === TOPIC_MOVED_NOTICE) return str(item.data.branch_session);
+  if (item.kind !== TOPIC_QUESTION_NOTICE) return "";
+  // An answered question: the topic it went to, which may be a new one.
+  const topicId = overview.messages[str(item.data.message_id)]?.topic_id;
+  return overview.topics.find((topic) => topic.topic_id === topicId)?.session_id ?? "";
+}
+
 /** Per branch session, the texts of the person's messages the main conversation already shows. */
-function shownByMain(items: readonly TimelineItem[]): Map<string, Map<string, number>> {
+function shownByMain(items: readonly TimelineItem[], overview: TopicsOverview): Map<string, Map<string, number>> {
   const out = new Map<string, Map<string, number>>();
   for (const item of items) {
-    if (item.type !== "notice" || (item.kind !== TOPIC_MESSAGE_NOTICE && item.kind !== TOPIC_MOVED_NOTICE)) continue;
-    const session = str(item.data.branch_session);
+    if (item.type !== "notice") continue;
+    const session = noticeSession(item, overview);
     const text = (item.text || str(item.data.text)).trim();
     if (!session || !text) continue;
     const texts = out.get(session) ?? new Map<string, number>();
@@ -341,11 +361,11 @@ export function useTopicThread(items: TimelineItem[], activeSessionId: string | 
       return { items, activity: new Map<string, number>() };
     }
     const next = new WeakMap<object, string>();
-    const shown = shownByMain(items);
+    const shown = shownByMain(items, overview);
     const own: TimelineItem[] = [];
     for (const item of items) {
       const topic = routedTopic(item, overview);
-      if (filter && topic !== filter) continue;
+      if (filter && topic !== filter && !pendingQuestion(item, overview)) continue;
       next.set(item, topic ?? "");
       own.push(item);
     }
