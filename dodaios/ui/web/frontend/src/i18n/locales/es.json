@@ -12596,7 +12596,11 @@
       "new_topic_placeholder": "Nombre del tema nuevo",
       "move": "Mover",
       "move_failed": "No se pudo mover el mensaje.",
-      "moved_out": "«{text}» movido a"
+      "moved_out": "«{text}» movido a",
+      "ask_question": "¿Esto es de «{title}» o es un tema nuevo?",
+      "ask_new": "Tema nuevo",
+      "ask_default": "Sin respuesta, irá a «{title}» en {minutes} min.",
+      "ask_failed": "No se pudo enviar la respuesta."
     }
   }
 }

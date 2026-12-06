@@ -6,7 +6,7 @@ import { OWN_NOTICE_KINDS, groupBackgroundRuns } from "@/components/agentchat/ba
 import type { NoticeItem } from "@/components/agentchat/reduce";
 import { TopicsBar } from "./TopicsBar";
 import { TopicNotice, isTopicNotice } from "./TopicNotice";
-import { TOPIC_MESSAGE_NOTICE, useTopicsStore, type TopicsOverview } from "./topicsStore";
+import { TOPIC_MESSAGE_NOTICE, TOPIC_QUESTION_NOTICE, useTopicsStore, type TopicsOverview } from "./topicsStore";
 
 const OVERVIEW: TopicsOverview = {
   session_id: "main",
@@ -141,5 +141,46 @@ describe("TopicNotice", () => {
     fireEvent.click(screen.getByTestId("kael-topic-label"));
     fireEvent.click(screen.getByTestId("kael-topic-open"));
     expect(openSession).toHaveBeenCalledWith("b2");
+  });
+});
+
+function question(): NoticeItem {
+  return {
+    type: "notice", id: "n-2", kind: TOPIC_QUESTION_NOTICE, text: "Add a destruction animation", agentName: "", agentId: "",
+    status: "", tsMs: 2, resolved: "",
+    data: {
+      kind: TOPIC_QUESTION_NOTICE, question_id: "q1", message_id: "q1", topic_id: "t1", title: "Kitchen quote",
+      branch_session: "b1", new_title: "Destruction animation", wait_s: 600,
+    },
+  };
+}
+
+describe("Topic question", () => {
+  it("asks topic X or a new subject, answers in one tap, then shows the label of where it went", async () => {
+    const item = question();
+    expect(isTopicNotice(item)).toBe(true);
+    expect(OWN_NOTICE_KINDS.has(TOPIC_QUESTION_NOTICE)).toBe(true);
+    const { rerender } = render(<TopicNotice item={item} />);
+    expect(screen.getByText("Add a destruction animation")).toBeTruthy();
+    expect(screen.getByText("Is this about “Kitchen quote” or a new subject?")).toBeTruthy();
+    expect(screen.getByText("Without an answer, it goes to “Kitchen quote” in 10 min.")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("kael-topic-answer-topic"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      "/api/agent-chat/kael/topics/questions/q1/answer",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ choice: "topic" }) }),
+    ));
+    useTopicsStore.setState({ overview: { ...OVERVIEW, messages: { q1: { topic_id: "t1", title: "Kitchen quote", moved: false } } } });
+    rerender(<TopicNotice item={item} />);
+    expect(screen.queryByTestId("kael-topic-question")).toBeNull();
+    expect(screen.getByTestId("kael-topic-label").textContent).toBe("Kitchen quote");
+  });
+
+  it("sends the message to a new subject when the person says so", async () => {
+    render(<TopicNotice item={question()} />);
+    fireEvent.click(screen.getByTestId("kael-topic-answer-new"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      "/api/agent-chat/kael/topics/questions/q1/answer",
+      expect.objectContaining({ body: JSON.stringify({ choice: "new" }) }),
+    ));
   });
 });

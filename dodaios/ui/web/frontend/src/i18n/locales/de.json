@@ -12596,7 +12596,11 @@
       "new_topic_placeholder": "Name des neuen Themas",
       "move": "Verschieben",
       "move_failed": "Die Nachricht konnte nicht verschoben werden.",
-      "moved_out": "„{text}“ verschoben nach"
+      "moved_out": "„{text}“ verschoben nach",
+      "ask_question": "Gehört das zu „{title}“ oder ist es ein neues Thema?",
+      "ask_new": "Neues Thema",
+      "ask_default": "Ohne Antwort geht es in {minutes} Min. zu „{title}“.",
+      "ask_failed": "Die Antwort konnte nicht gesendet werden."
     }
   }
 }

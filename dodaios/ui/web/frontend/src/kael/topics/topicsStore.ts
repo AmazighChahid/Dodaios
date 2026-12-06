@@ -9,6 +9,8 @@ import { create } from "zustand";
 export const TOPIC_MESSAGE_NOTICE = "kael_topic_message";
 export const TOPIC_MOVED_NOTICE = "kael_topic_moved";
 export const TOPIC_MOVED_OUT_NOTICE = "kael_topic_moved_out";
+/** The router asks: does this message continue topic X, or start a new subject? */
+export const TOPIC_QUESTION_NOTICE = "kael_topic_question";
 
 export type TopicState = "running" | "waiting" | "blocked" | "done";
 
@@ -57,6 +59,16 @@ export async function moveTopicMessage(messageId: string, topicId: string, title
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
+}
+
+/** The person's answer to a topic question; a 409 (already answered or sent by default) is no failure. */
+export async function answerTopicQuestion(questionId: string, choice: "topic" | "new"): Promise<void> {
+  const res = await fetch(`/api/agent-chat/kael/topics/questions/${encodeURIComponent(questionId)}/answer`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ choice }),
+  });
+  if (!res.ok && res.status !== 409) throw new Error(`HTTP ${res.status}`);
 }
 
 interface TopicsStore {

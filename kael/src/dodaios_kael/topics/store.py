@@ -1,13 +1,16 @@
 """Where topic branches are kept: ``<Dodaios data dir>/kael/topics.db``.
 
-Two tables. ``topics``: one row per branch of a conversation, with the chat
+Three tables. ``topics``: one row per branch of a conversation, with the chat
 session that carries it. ``topic_messages``: every message the person sent to
 the main conversation that was routed into a branch, so its label can say
-where it went and the person can move it.
+where it went and the person can move it. ``topic_questions``: a message the
+router was unsure about ("topic X or a new subject?"), kept whole until the
+person answers or it takes its default, so it is never lost.
 """
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 import time
@@ -38,7 +41,24 @@ CREATE TABLE IF NOT EXISTS topic_messages (
     created_ms     INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_topic_messages_parent ON topic_messages(parent_session, created_ms);
+CREATE TABLE IF NOT EXISTS topic_questions (
+    question_id    TEXT PRIMARY KEY,
+    parent_session TEXT NOT NULL,
+    text           TEXT NOT NULL,
+    body           TEXT NOT NULL,
+    attachments    TEXT NOT NULL DEFAULT '[]',
+    tool_choices   TEXT NOT NULL DEFAULT 'null',
+    topic_id       TEXT NOT NULL,
+    new_title      TEXT NOT NULL,
+    state          TEXT NOT NULL DEFAULT 'pending',
+    created_ms     INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_topic_questions_parent
+    ON topic_questions(parent_session, state, created_ms);
 """
+
+#: States of a question: waiting for the person, being routed, routed.
+PENDING, CLAIMED, ANSWERED = "pending", "claimed", "answered"
 
 
 def now_ms() -> int:
@@ -66,6 +86,33 @@ class RoutedMessage:
     turn_id: str
     moved_from: str
     created_ms: int
+
+
+@dataclass(slots=True)
+class TopicQuestion:
+    """A message held back while the person says where it goes."""
+
+    question_id: str
+    parent_session: str
+    #: What the person sees (the text, or the attachments' names).
+    text: str
+    #: The message as sent, for the branch it goes to.
+    body: str
+    attachments: list[dict[str, Any]]
+    tool_choices: list[str] | None
+    #: The topic it may continue, where it goes by default.
+    topic_id: str
+    #: The title of the new topic, if the person says it is one.
+    new_title: str
+    state: str
+    created_ms: int
+
+
+def _question(row: sqlite3.Row) -> TopicQuestion:
+    data = dict(row)
+    data["attachments"] = json.loads(data["attachments"] or "[]")
+    data["tool_choices"] = json.loads(data["tool_choices"] or "null")
+    return TopicQuestion(**data)
 
 
 class TopicStore:
@@ -154,9 +201,10 @@ class TopicStore:
         queue_id: str = "",
         turn_id: str = "",
         moved_from: str = "",
+        message_id: str = "",
     ) -> RoutedMessage:
         message = RoutedMessage(
-            uuid.uuid4().hex[:16],
+            message_id or uuid.uuid4().hex[:16],
             parent_session,
             topic_id,
             text,
@@ -200,6 +248,16 @@ class TopicStore:
             ).fetchall()
         return [RoutedMessage(**{k: row[k] for k in row.keys() if k != "seq"}) for row in rows]
 
+    def openers(self, parent_session: str) -> dict[str, str]:
+        """The first message of each branch of one conversation (what it is about)."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT topic_id, text, MIN(created_ms) FROM topic_messages "
+                "WHERE parent_session = ? GROUP BY topic_id",
+                (parent_session,),
+            ).fetchall()
+        return {row["topic_id"]: row["text"] for row in rows}
+
     def move_message(
         self, message_id: str, topic_id: str, *, queue_id: str = "", turn_id: str = ""
     ) -> None:
@@ -210,6 +268,87 @@ class TopicStore:
                 (topic_id, queue_id, turn_id, message_id),
             )
             self._conn.commit()
+
+    # ---------------------------------------------------------- questions
+
+    def add_question(
+        self,
+        parent_session: str,
+        text: str,
+        body: str,
+        topic_id: str,
+        new_title: str,
+        *,
+        attachments: list[dict[str, Any]] | None = None,
+        tool_choices: list[str] | None = None,
+    ) -> TopicQuestion:
+        question = TopicQuestion(
+            uuid.uuid4().hex[:16],
+            parent_session,
+            text,
+            body,
+            list(attachments or []),
+            tool_choices,
+            topic_id,
+            new_title,
+            PENDING,
+            now_ms(),
+        )
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO topic_questions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    question.question_id,
+                    parent_session,
+                    text,
+                    body,
+                    json.dumps(question.attachments, ensure_ascii=False),
+                    json.dumps(tool_choices),
+                    topic_id,
+                    new_title,
+                    PENDING,
+                    question.created_ms,
+                ),
+            )
+            self._conn.commit()
+        return question
+
+    def question(self, question_id: str) -> TopicQuestion | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM topic_questions WHERE question_id = ?", (question_id,)
+            ).fetchone()
+        return _question(row) if row else None
+
+    def pending_questions(self, parent_session: str) -> list[TopicQuestion]:
+        """The questions of one conversation still waiting for the person, oldest first."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM topic_questions WHERE parent_session = ? AND state = ? "
+                "ORDER BY created_ms, rowid",
+                (parent_session, PENDING),
+            ).fetchall()
+        return [_question(row) for row in rows]
+
+    def claim_question(self, question_id: str) -> bool:
+        """Take a pending question to route it; ``False`` when it is not pending any more."""
+        return self._set_state(question_id, PENDING, CLAIMED)
+
+    def release_question(self, question_id: str) -> None:
+        """Routing failed: the question waits again."""
+        self._set_state(question_id, CLAIMED, PENDING)
+
+    def finish_question(self, question_id: str) -> None:
+        self._set_state(question_id, CLAIMED, ANSWERED)
+
+    def _set_state(self, question_id: str, before: str, after: str) -> bool:
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE topic_questions SET state = ? WHERE question_id = ? AND state = ?",
+                (after, question_id, before),
+            )
+            self._conn.commit()
+        return cur.rowcount > 0
 
     def as_dict(self, item: Topic | RoutedMessage) -> dict[str, Any]:
         return {name: getattr(item, name) for name in item.__slots__}

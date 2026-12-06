@@ -12596,7 +12596,11 @@
       "new_topic_placeholder": "新话题的名称",
       "move": "移动",
       "move_failed": "无法移动这条消息。",
-      "moved_out": "“{text}”已移到"
+      "moved_out": "“{text}”已移到",
+      "ask_question": "这是关于“{title}”，还是一个新话题？",
+      "ask_new": "新话题",
+      "ask_default": "如无回答，{minutes} 分钟后归入“{title}”。",
+      "ask_failed": "无法发送回答。"
     }
   }
 }
