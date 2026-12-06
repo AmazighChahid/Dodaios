@@ -190,7 +190,7 @@ export function AgentTimeline({
     <PictureDisplayContext.Provider value={pictures}>
       {rows.map((drawn) => {
         const stamp = stamps?.get(drawn.id);
-        const node = topicEdge(drawn, drawn.item ? renderItem(drawn.item) : renderRow(drawn.row)); // kael-hook: topics
+        const node = topicEdge(drawn, drawn.item ? renderItem(drawn.item) : renderRow(drawn.row), rows); // kael-hook: topics
         return stamp ? (
           <Fragment key={drawn.id}>
             <div className="flex justify-center pt-2" data-testid="agent-time-stamp" aria-hidden>
