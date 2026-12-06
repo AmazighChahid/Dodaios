@@ -12595,13 +12595,20 @@
       "all": "Alle",
       "filter_hint": "Ein Thema zeigen",
       "new_reply": "Neue Antwort",
-      "sending_to": "Deine Nachrichten gehen an „{title}“",
       "ask_question": "Gehört das zu „{title}“ oder ist es ein neues Thema?",
       "ask_new": "Neues Thema",
       "ask_default": "Ohne Antwort geht es in {minutes} Min. zu „{title}“.",
       "ask_failed": "Die Antwort konnte nicht gesendet werden.",
       "archive": "{title} archivieren",
-      "archive_hint": "Thema archivieren: der Chip verschwindet, die Nachrichten bleiben im Gespräch"
+      "archive_hint": "Thema archivieren: der Chip verschwindet, die Nachrichten bleiben im Gespräch",
+      "reply": "Antworten",
+      "reply_hint": "Auf diese Nachricht antworten: deine nächste Nachricht zitiert sie und geht in ihr Thema",
+      "replying_to": "Antwort auf",
+      "reply_cancel": "Antwort verwerfen",
+      "tag_label": "Thema deiner nächsten Nachricht",
+      "tag_auto": "Auto",
+      "tag_auto_hint": "Das Thema wird aus dem gewählt, was du schreibst",
+      "tag_new_hint": "Deine nächste Nachricht eröffnet ein eigenes Thema"
     }
   }
 }

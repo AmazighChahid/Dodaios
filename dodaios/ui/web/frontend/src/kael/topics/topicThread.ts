@@ -5,8 +5,11 @@
  * assistant turn on one subject); only the display merges. On the assistant's
  * main conversation, every message of every branch stands in the one thread,
  * in time order, each marked with its topic's colour (`TopicEdge`). A row of
- * chips above the thread (`TopicsBar`) filters it to one topic; with a chip
- * selected, what the composer sends goes straight into that topic's session.
+ * chips above the thread (`TopicsBar`) filters it to one topic, and so does a
+ * click on a row's edge. The composer's topic tag (`TopicTag`, which follows
+ * the selected chip) says where the next message goes: Auto (the router),
+ * a topic's session, or a new topic; "Reply" on one of the assistant's
+ * messages (`TopicReply`) quotes it and tags its topic.
  *
  * Hooks: `useTopicThread` and `useTopicDecide` in components/home/ChatStage.tsx,
  * `topicEdge` in components/agentchat/AgentTimeline.tsx (kael/HOOKS.md).
@@ -19,7 +22,7 @@ import { withOutbox } from "@/components/agentchat/outbox";
 import { withoutAnsweredResults } from "@/components/agentchat/agentResults";
 import { withoutBackgroundNotices } from "@/components/agentchat/backgroundNotices";
 import type { TimelineItem } from "@/components/agentchat/reduce";
-import { TOPIC_MESSAGE_NOTICE, TOPIC_MOVED_NOTICE, TOPIC_QUESTION_NOTICE, useTopicsStore, type TopicCard, type TopicsOverview } from "./topicsStore";
+import { startTopic, TopicRouteMissing, TOPIC_MESSAGE_NOTICE, TOPIC_MOVED_NOTICE, TOPIC_QUESTION_NOTICE, useTopicsStore, type TopicCard, type TopicsOverview } from "./topicsStore";
 
 // ------------------------------------------------------------------ colours
 
@@ -54,24 +57,75 @@ export function useTopicColours(): Map<string, string> {
 
 // ------------------------------------------------------------ filter, dots
 
+/** The composer's topic tag "new topic": the next message opens a topic of its own. */
+export const NEW_TOPIC = "kael:new";
+
+/** A message of the assistant the person answers ("Reply" on the message). */
+export interface TopicReply {
+  /** The drawn row it was taken from. */
+  rowId: string;
+  /** Its topic; "" for the main conversation's own messages. */
+  topic: string;
+  /** The opening of its text, on one line. */
+  excerpt: string;
+}
+
 interface ThreadState {
   /** The topic the thread is filtered to; `null` shows every message. */
   filter: string | null;
   /** Topics with a reply the person has not seen (not shown when it landed). */
   unread: Record<string, true>;
+  /**
+   * Where the composer's next message goes: `null` lets the router decide
+   * (Auto), `NEW_TOPIC` opens a new topic, otherwise a topic id. It follows
+   * the selected chip, and the composer's topic tag changes it on its own.
+   */
+  target: string | null;
+  /** The message the composer's next message answers, shown above the box. */
+  reply: TopicReply | null;
   setFilter: (topicId: string | null) => void;
+  setTarget: (target: string | null) => void;
+  /** Answer a message: its preview over the composer, and its topic on the tag. */
+  replyTo: (reply: TopicReply) => void;
+  /** Drop the reply; the tag goes back to the selected chip. */
+  clearReply: () => void;
 }
 
 export const useTopicThreadStore = create<ThreadState>((set) => ({
   filter: null,
   unread: {},
-  setFilter: (topicId) => set({ filter: topicId }),
+  target: null,
+  reply: null,
+  setFilter: (topicId) => set({ filter: topicId, target: topicId }),
+  setTarget: (target) => set({ target }),
+  replyTo: (reply) => set({ reply, target: reply.topic || null }),
+  clearReply: () => set((state) => ({ reply: null, target: state.filter })),
 }));
 
 /** Select a topic's chip, or every message again when it is the one selected. */
 export function toggleTopicFilter(topicId: string): void {
   const { filter, setFilter } = useTopicThreadStore.getState();
   setFilter(filter === topicId ? null : topicId);
+}
+
+/** How long the quoted opening of an answered message may be. */
+const REPLY_EXCERPT_CHARS = 160;
+
+/** A message's text as one short line: no markdown marks, no line breaks. */
+export function replyExcerpt(text: string): string {
+  const plain = text
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[`*>#~|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return plain.length > REPLY_EXCERPT_CHARS ? `${plain.slice(0, REPLY_EXCERPT_CHARS - 1).trimEnd()}…` : plain;
+}
+
+/** The message as sent: a quote of the answered message first, so the assistant knows what it refers to. */
+function withReply(text: string, reply: TopicReply | null): string {
+  if (!reply?.excerpt) return text;
+  return text ? `> ${reply.excerpt}\n\n${text}` : `> ${reply.excerpt}`;
 }
 
 // ------------------------------------------------------- branch sessions
@@ -126,21 +180,69 @@ function topicStore(topicId: string): AgentChatStoreHook | null {
 
 // --------------------------------------------- composer: straight to a topic
 
+type SendResult = Awaited<ReturnType<AgentChatStore["send"]>>;
+
 /**
- * With a chip selected on the main conversation, a message from the composer
- * goes straight into that topic's session; with none, the main conversation
- * routes it as before. Installed once, on the front page's store: the
- * composer calls `send` on whichever store it stands on.
+ * "New topic" on the composer's tag: the message opens a topic of its own.
+ * The tag then names that topic, so the next message follows it. A backend
+ * from before the route (not restarted yet) answers 404/405: the message goes
+ * to the router then, rather than nowhere.
+ */
+async function sendToNewTopic(text: string, attachments: Parameters<AgentChatStore["send"]>[1], toolChoices: string[] | undefined, fallback: () => Promise<SendResult>): Promise<SendResult> {
+  let opened: { topic_id: string };
+  try {
+    opened = await startTopic(text, attachments ?? [], toolChoices ?? []);
+  } catch (err) {
+    if (err instanceof TopicRouteMissing) {
+      console.info("This backend cannot open a topic yet (restart pending); the router decides.", err);
+      useTopicThreadStore.getState().setTarget(null);
+      return fallback();
+    }
+    console.info("The new topic could not be opened.", err);
+    useAgentChatStore.setState({ lastError: err instanceof Error ? err.message : String(err) });
+    return "failed";
+  }
+  await useTopicsStore.getState().refresh();
+  const known = useTopicsStore.getState().overview.topics.some((topic) => topic.topic_id === opened.topic_id);
+  const { target, setTarget } = useTopicThreadStore.getState();
+  // The person may have picked another target while the topic opened.
+  if (target === NEW_TOPIC) setTarget(known ? opened.topic_id : null);
+  return "sent";
+}
+
+/**
+ * On the main conversation, a message from the composer goes where its topic
+ * tag says (`target`): straight into that topic's session, into a new topic,
+ * or (Auto) to the main conversation, which routes it as before. A message
+ * answering one of the assistant's carries a quote of it. Installed once, on
+ * the front page's store: the composer calls `send` on whichever store it
+ * stands on.
  */
 function installSend(): void {
   const shipped = useAgentChatStore.getState().send;
-  const send: AgentChatStore["send"] = (text, attachments, toolChoices, onSessionCreated, delivery) => {
-    const { filter } = useTopicThreadStore.getState();
+  const send: AgentChatStore["send"] = async (text, attachments, toolChoices, onSessionCreated, delivery) => {
     const main = useTopicsStore.getState().overview.session_id;
-    const store = filter && main && useAgentChatStore.getState().activeSessionId === main ? topicStore(filter) : null;
-    // The topic's own turn: "after" / "now" are about the main conversation's turn.
-    if (store) return store.getState().send(text, attachments, toolChoices);
-    return shipped(text, attachments, toolChoices, onSessionCreated, delivery);
+    if (!main || useAgentChatStore.getState().activeSessionId !== main) {
+      return shipped(text, attachments, toolChoices, onSessionCreated, delivery);
+    }
+    const threadState = useTopicThreadStore.getState();
+    const { target, reply } = threadState;
+    const message = withReply(text, reply);
+    // The preview leaves with the words in the box; a failed send puts both back.
+    if (reply) threadState.clearReply();
+    const viaMain = () => shipped(message, attachments, toolChoices, onSessionCreated, delivery);
+    let result: SendResult;
+    if (target === NEW_TOPIC) {
+      result = await sendToNewTopic(message, attachments, toolChoices, viaMain);
+    } else {
+      const store = target ? topicStore(target) : null;
+      // The topic's own turn: "after" / "now" are about the main conversation's turn.
+      result = store ? await store.getState().send(message, attachments, toolChoices) : await viaMain();
+    }
+    if (result === "failed" && reply && !useTopicThreadStore.getState().reply) {
+      useTopicThreadStore.setState({ reply, target });
+    }
+    return result;
   };
   useAgentChatStore.setState({ send });
 }
@@ -353,6 +455,12 @@ export function useTopicThread(items: TimelineItem[], activeSessionId: string | 
   useEffect(() => {
     if (filter && !overview.topics.some((topic) => topic.topic_id === filter && !topic.archived)) useTopicThreadStore.getState().setFilter(null);
   }, [filter, overview.topics]);
+  // The composer's tag on an archived topic goes back to Auto (a topic just
+  // opened may not be read yet: only an archived one is dropped here).
+  const target = useTopicThreadStore((s) => s.target);
+  useEffect(() => {
+    if (target && overview.topics.some((topic) => topic.topic_id === target && topic.archived)) useTopicThreadStore.getState().setTarget(null);
+  }, [target, overview.topics]);
 
   const thread = useMemo(() => {
     void version;

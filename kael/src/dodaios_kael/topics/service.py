@@ -677,3 +677,52 @@ async def send_to_topic(svc: Any, topic: Topic, text: str) -> dict[str, Any]:
     turn_id, queue_id = await _send(svc, topic.session_id, text, None, None)
     get_store().touch(topic.topic_id)
     return {"topic_id": topic.topic_id, "turn_id": turn_id, "queued": bool(queue_id)}
+
+
+async def start_topic(
+    svc: Any,
+    parent_id: str,
+    text: str,
+    attachments: list[dict[str, Any]] | None = None,
+    *,
+    tool_choices: list[str] | None = None,
+) -> dict[str, Any]:
+    """Open a new branch for a message the person tagged "new topic", and send it there.
+
+    The router is not asked: the person said where the message goes. The main
+    conversation gets the same notice as for a routed message, so the message
+    stands there with its topic's label (movable as any other).
+    """
+    display = _display(text, attachments)
+    if not display:
+        raise ValueError("an empty message opens no topic")
+    # Earlier held messages take their default first, so the order holds.
+    await settle_questions(svc, parent_id)
+    store = get_store()
+    topic = await open_topic(svc, parent_id, routing.title_from(display))
+    turn_id, queue_id = await _send(svc, topic.session_id, text, attachments, tool_choices)
+    message = store.add_message(
+        parent_id, topic.topic_id, display, queue_id=queue_id, turn_id=turn_id
+    )
+    store.touch(topic.topic_id)
+    await svc.post_notice(
+        parent_id,
+        {
+            "kind": MESSAGE_NOTICE,
+            "message_id": message.message_id,
+            "topic_id": topic.topic_id,
+            "title": topic.title,
+            "branch_session": topic.session_id,
+            "text": display,
+            "via": "person",
+        },
+    )
+    log.info("kael topics: message %s opened topic %s", message.message_id, topic.topic_id)
+    return {
+        "message_id": message.message_id,
+        "topic_id": topic.topic_id,
+        "branch_session": topic.session_id,
+        "title": topic.title,
+        "turn_id": turn_id,
+        "queued": bool(queue_id),
+    }

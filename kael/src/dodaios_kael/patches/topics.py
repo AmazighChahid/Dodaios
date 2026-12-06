@@ -11,7 +11,8 @@ Two patches, no upstream file touched (the logic is in ``dodaios_kael.topics``):
   (``store/agentChat.ts``). When the router asks the person "topic X or a
   new subject?", ``topic.asked`` is set and the message waits for the answer
   (``POST /kael/topics/questions/{id}/answer``); ``POST /kael/topics/{id}/archive``
-  hides a branch. The routes the topic cards and
+  hides a branch; ``POST /kael/topics/open`` opens a new branch with a message
+  the person tagged "new topic" (the router is not asked). The routes the topic cards and
   the main conversation use are added under ``/api/agent-chat/kael/topics``.
 * ``dodaios.agent_chat.side_threads``: ``context_note`` also tells a branch's
   turn that it is a branch (with the main conversation's brief on its first
@@ -207,6 +208,36 @@ def apply_routes(module: ModuleType) -> None:
         except (NoSuchSession, QueueFull, SessionBusy, PermissionError, ValueError) as exc:
             raise _http(exc) from exc
 
+    async def start_topic(
+        body: MessageBody, request: Request, session_id: str | None = None
+    ) -> dict[str, Any]:
+        """Open a new topic branch with this message: the person tagged it "new topic".
+
+        The router is not asked. The main conversation shows the message with
+        the new topic's label, as for a routed message.
+        """
+        from dodaios.tasks.calendar import calendar_zone
+        from dodaios.tasks.context import client_timezone
+
+        svc = await _r._async_service(request)  # noqa: SLF001
+        main = await _main_id(svc, session_id)
+        if not main:
+            raise HTTPException(status_code=404, detail="no main conversation")
+        if body.timezone is not None:
+            try:
+                calendar_zone(body.timezone)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+        token = client_timezone.set(body.timezone)
+        try:
+            return await topics.start_topic(
+                svc, main, body.text, body.attachments, tool_choices=body.tool_choices
+            )
+        except (NoSuchSession, QueueFull, SessionBusy, PermissionError, ValueError) as exc:
+            raise _http(exc) from exc
+        finally:
+            client_timezone.reset(token)
+
     async def archive_topic(topic_id: str, request: Request) -> dict[str, Any]:
         """Archive a topic branch: hidden from the chips and the router, nothing deleted.
 
@@ -247,6 +278,15 @@ def apply_routes(module: ModuleType) -> None:
         methods=["GET"],
         operation_id="kael_topics_list",
         summary="List the topic branches",
+    )
+    # Before ``/kael/topics/{topic_id}...``: "open" is no topic id.
+    router.add_api_route(
+        "/kael/topics/open",
+        start_topic,
+        methods=["POST"],
+        status_code=202,
+        operation_id="kael_topic_start",
+        summary="Open a new topic branch with a message",
     )
     router.add_api_route(
         "/kael/topics/{topic_id}",

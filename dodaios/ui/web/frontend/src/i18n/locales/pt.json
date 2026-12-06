@@ -12595,13 +12595,20 @@
       "all": "Tudo",
       "filter_hint": "Ver um tema",
       "new_reply": "Nova resposta",
-      "sending_to": "Suas mensagens vão para “{title}”",
       "ask_question": "Isto é sobre “{title}” ou um assunto novo?",
       "ask_new": "Assunto novo",
       "ask_default": "Sem resposta, vai para “{title}” em {minutes} min.",
       "ask_failed": "Não foi possível enviar a resposta.",
       "archive": "Arquivar {title}",
-      "archive_hint": "Arquivar este tópico: a etiqueta some, as mensagens ficam na conversa"
+      "archive_hint": "Arquivar este tópico: a etiqueta some, as mensagens ficam na conversa",
+      "reply": "Responder",
+      "reply_hint": "Responder a esta mensagem: a sua próxima mensagem a cita e vai para o tópico dela",
+      "replying_to": "Em resposta a",
+      "reply_cancel": "Cancelar a resposta",
+      "tag_label": "Tópico da sua próxima mensagem",
+      "tag_auto": "Auto",
+      "tag_auto_hint": "O tópico é escolhido pelo que você escreve",
+      "tag_new_hint": "A sua próxima mensagem abre um tópico próprio"
     }
   }
 }

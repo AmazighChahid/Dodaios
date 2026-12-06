@@ -80,8 +80,10 @@ export function TopicsBar({ enabled }: { enabled: boolean }) {
 
 /**
  * The topic chips over the merged thread: one per topic, in its colour. A tap
- * shows only that topic's messages (and sends the composer's next message
- * straight into it); a second tap, or "All", shows every message again. A dot
+ * shows only that topic's messages (and puts it on the composer's topic tag,
+ * `TopicTag`, so the next message goes straight into it); a second tap, or
+ * "All", shows every message again. A click on a row's coloured edge does the
+ * same as its chip. A dot
  * on a chip: a reply landed in that topic while it was not shown. The cross on
  * a chip (on hover or keyboard focus, and always on the selected chip, so a
  * touch screen reaches it) archives the topic: the chip goes, on every device.
@@ -93,7 +95,6 @@ export function TopicChips({ topics }: { topics: TopicCard[] }) {
   const colours = useTopicColours();
   // The order the colours were given in: a chip does not jump when its topic moves.
   const ordered = [...topics].sort((a, b) => a.created_ms - b.created_ms || a.topic_id.localeCompare(b.topic_id));
-  const selected = filter ? topics.find((topic) => topic.topic_id === filter) : undefined;
   const archive = (topicId: string) => {
     // Its chip goes at once: the thread shows every topic again rather than an empty filter.
     if (useTopicThreadStore.getState().filter === topicId) useTopicThreadStore.getState().setFilter(null);
@@ -168,13 +169,6 @@ export function TopicChips({ topics }: { topics: TopicCard[] }) {
           );
         })}
       </div>
-      {selected && (
-        <p data-testid="kael-topic-target" className="flex items-center gap-1.5 pb-1 text-xs text-muted-foreground">
-          <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: colours.get(selected.topic_id) }} />
-          <span className="min-w-0 truncate">{fill(t("kael.topics.sending_to"), { title: selected.title })}</span>
-          <TopicStateBadge state={selected.state} />
-        </p>
-      )}
     </section>
   );
 }

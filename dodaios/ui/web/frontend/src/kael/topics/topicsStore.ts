@@ -6,6 +6,8 @@
  */
 import { create } from "zustand";
 
+import type { ChatAttachment } from "@/lib/agentChatApi";
+
 /** Notice kinds; the same names as `MESSAGE_NOTICE`... in `dodaios_kael/topics/service.py`. */
 export const TOPIC_MESSAGE_NOTICE = "kael_topic_message";
 export const TOPIC_MOVED_NOTICE = "kael_topic_moved";
@@ -64,6 +66,29 @@ export async function moveTopicMessage(messageId: string, topicId: string, title
     body: JSON.stringify(topicId ? { topic_id: topicId } : { title }),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+/** The backend has no route to open a topic yet: it was not restarted since the route came. */
+export class TopicRouteMissing extends Error {}
+
+/** Open a new topic with a message (the composer's tag on "new topic"); the router is not asked. */
+export async function startTopic(text: string, attachments: ChatAttachment[], toolChoices: string[]): Promise<{ topic_id: string; title: string; message_id: string }> {
+  const res = await fetch("/api/agent-chat/kael/topics/open", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      text,
+      attachments,
+      ...(toolChoices.length ? { tool_choices: toolChoices } : {}),
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    }),
+  });
+  if (res.status === 404 || res.status === 405) throw new TopicRouteMissing(`HTTP ${res.status}`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => null) as { detail?: unknown } | null;
+    throw new Error(typeof body?.detail === "string" ? body.detail : `HTTP ${res.status}`);
+  }
   return res.json();
 }
 

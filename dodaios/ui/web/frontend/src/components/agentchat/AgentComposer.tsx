@@ -54,6 +54,8 @@ import { attachFilePasteBridge } from "@/lib/editActions";
 import { cn } from "@/lib/utils";
 import { AgentMapSlot } from "@/kael/agentmap/AgentMapSlot"; // kael-hook: agent-map
 import { useInputHistory } from "@/kael/inputhistory/useInputHistory"; // kael-hook: input-history
+import { TopicTag } from "@/kael/topics/TopicTag"; // kael-hook: topics
+import { TopicReplyPreview } from "@/kael/topics/TopicReply"; // kael-hook: topics
 import { warmVoiceCall } from "@/lib/voiceApi";
 import "./composerPill.css";
 
@@ -885,6 +887,7 @@ export function AgentComposer({ autoFocus = false }: { autoFocus?: boolean }) {
               />
             </div>
           )}
+          <TopicReplyPreview />{/* kael-hook: topics */}
           <div className="composer-chat-main">
             {fieldWithChip}
           </div>
@@ -970,7 +973,8 @@ export function AgentComposer({ autoFocus = false }: { autoFocus?: boolean }) {
               </div>
             </div>
             <div className="composer-chat-trail">
-              {/* What the assistant may do: stance glyph, label and chevron. */}
+              {/* What the assistant may do: the stance glyph alone (kael-hook: compact-permission);
+                  its name is in the tooltip, the accessible name and the menu. */}
               {provider && permissionModes.length > 0 && (
                 <span
                   title={locks?.permissionMode ?? [permissionLabel, permissionDescription].filter(Boolean).join(" — ")}
@@ -986,10 +990,15 @@ export function AgentComposer({ autoFocus = false }: { autoFocus?: boolean }) {
                     testId="composer-permission"
                     triggerHint={false}
                     panelMinWidth={320}
-                    className={cn(COMPOSER_CONTROL_CLASS, "max-w-[196px] text-muted-foreground")}
+                    // kael-hook: compact-permission
+                    iconOnly
+                    triggerIcon={false}
+                    triggerPrefix={(() => { const Icon = permissionModeIcon(permissionValue); return <Icon className="h-4 w-4 shrink-0" aria-hidden />; })()}
+                    className={cn(COMPOSER_CONTROL_CLASS, "w-8 justify-center px-0 text-muted-foreground")}
                   />
                 </span>
               )}
+              <TopicTag />{/* kael-hook: topics */}
               <input
                 ref={fileInputRef}
                 type="file"

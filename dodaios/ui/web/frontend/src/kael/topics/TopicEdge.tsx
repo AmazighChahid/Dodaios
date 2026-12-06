@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { AgentChatStoreProvider } from "@/components/agentchat/AgentChatStoreContext";
+import { fill, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import type { AgentChatStoreHook } from "@/store/agentChat";
-import { markOf, useTopicColours } from "./topicThread";
+import { ReplyAction, replyText } from "./TopicReply";
+import { markOf, toggleTopicFilter, useTopicColours } from "./topicThread";
 import { useTopicsStore } from "./topicsStore";
 
 /** How long a run's first row shows its topic's name once it comes into view. */
@@ -64,15 +66,22 @@ function runStarts(rows: readonly DrawnLike[]): Set<string> {
  * of any other timeline (an agent's chat, a side thread's answer) are drawn
  * as they are. `rows` is every row the timeline draws, in order: the first
  * row of each run of a topic shows the topic's name as it comes into view.
+ * A click on the edge filters the thread to its topic, as its chip does; each
+ * of the assistant's messages has a Reply (`TopicReply.tsx`).
  */
 export function topicEdge(drawn: DrawnLike, node: ReactNode, rows?: readonly DrawnLike[]): ReactNode {
   const mark = markOf(itemOf(drawn));
   if (!mark) return node;
   const runStart = rows ? runStarts(rows).has(drawn.id) : false;
-  return <TopicRow key={drawn.id} topic={mark.topic} store={mark.store} runStart={runStart}>{node}</TopicRow>;
+  return (
+    <TopicRow key={drawn.id} rowId={drawn.id} topic={mark.topic} store={mark.store} runStart={runStart} reply={replyText(drawn)}>
+      {node}
+    </TopicRow>
+  );
 }
 
-function TopicRow({ topic, store, runStart, children }: { topic: string; store?: AgentChatStoreHook; runStart: boolean; children: ReactNode }) {
+function TopicRow({ rowId, topic, store, runStart, reply, children }: { rowId: string; topic: string; store?: AgentChatStoreHook; runStart: boolean; reply: string; children: ReactNode }) {
+  const t = useT();
   const colours = useTopicColours();
   const colour = topic ? colours.get(topic) : undefined;
   const title = useTopicsStore((s) => (topic ? s.overview.topics.find((card) => card.topic_id === topic)?.title : undefined));
@@ -94,18 +103,26 @@ function TopicRow({ topic, store, runStart, children }: { topic: string; store?:
         <>
           <TopicName title={named.title} colour={named.colour} shown={hovered || flash} />
           {/* The edge's hover zone: the gutter beside it and the edge itself,
-              never the message. A tap on a touch screen shows the name a moment. */}
+              never the message (nor its text selection). A click filters the
+              thread to the topic, as its chip does (again: every topic); it
+              also shows the name a moment, on a touch screen too. The chips
+              are the keyboard's way to the same filter. */}
           <span
             aria-hidden
             data-testid="kael-topic-edge-hover"
-            className="absolute inset-y-0 -left-5 w-[22px]"
+            title={fill(t("kael.topics.open_topic"), { title: named.title })}
+            className="absolute inset-y-0 -left-5 w-[26px] cursor-pointer select-none"
             onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(true); }}
             onPointerLeave={() => setHovered(false)}
-            onClick={replay}
+            onClick={() => {
+              toggleTopicFilter(topic);
+              replay();
+            }}
           />
         </>
       )}
       {children}
+      {reply && <ReplyAction rowId={rowId} topic={topic} text={reply} />}
     </div>
   );
   return store ? <AgentChatStoreProvider store={store}>{row}</AgentChatStoreProvider> : row;
