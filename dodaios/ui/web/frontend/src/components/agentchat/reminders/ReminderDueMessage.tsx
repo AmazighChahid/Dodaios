@@ -7,6 +7,7 @@ import { markReminderDone, snoozeReminder, type ReminderRow } from "@/lib/remind
 import { useEventStore } from "@/store/events";
 
 import { REPLY_PROSE } from "../LeadReply";
+import { useDocumentLook, useLeadTurnClass } from "@/kael/sharedlook/documentLook"; // kael-hook: shared-look
 import type { NoticeItem, TimelineItem } from "../reduce";
 import { dropDueReminder, formatDue, refreshDueReminders, useDueRemindersStore, watchDueReminders } from "./dueReminders";
 import { itemPlace, itemTitle, itemWhen, OWN_SOURCE, reminderItems, sourceName, type ReminderItem } from "./reminderItems";
@@ -252,6 +253,8 @@ export function ReminderDueMessage({ item }: { item: NoticeItem }) {
   const items = useMemo(() => messageItems(item, notices), [item, notices]);
   const openRows = useDueRemindersStore((s) => s.items);
   const loaded = useDueRemindersStore((s) => s.loaded);
+  const documentLook = useDocumentLook(); // kael-hook: shared-look
+  const leadTurn = useLeadTurnClass(); // kael-hook: shared-look
   useEffect(() => watchDueReminders(), []);
   if (!items.length) return null;
   const open = (entry: ReminderItem) => loaded && entry.ids.some((id) => openRows.some((row) => row.id === id));
@@ -259,13 +262,14 @@ export function ReminderDueMessage({ item }: { item: NoticeItem }) {
   const words = notices.map((notice) => text(notice.data.voice)).find(Boolean) || plainWords(items, locale, t);
   const several = items.length > 1;
   return (
-    <div className="lead-turn" data-testid="reminder-message" data-look="lead" data-message-id={item.id}>
+    <div className={leadTurn} data-testid="reminder-message" data-look="lead" data-message-id={item.id}>
       {/* A desktop notification of a later item in the message lands here too. */}
       {notices.slice(1).map((notice) => <span key={notice.id} data-message-id={notice.id} hidden />)}
-      <div className="lead-face-lane" aria-hidden />
+      {/* kael-hook: shared-look — in the document look no face lane and no bubble: the words as every reply */}
+      {!documentLook && <div className="lead-face-lane" aria-hidden />}
       <div className="lead-turn-body">
-        <div className="lead-bubbles">
-          <div className="lead-bubble jarvis-chat-in">
+        <div className={documentLook ? "min-w-0" : "lead-bubbles"}>
+          <div className={documentLook ? "min-w-0" : "lead-bubble jarvis-chat-in"}>
             <div className={REPLY_PROSE} data-testid="reminder-words"><ChatMarkdown text={words} /></div>
             <div className="mt-1.5 flex flex-col gap-1 empty:hidden">
               {items.map((entry) => (

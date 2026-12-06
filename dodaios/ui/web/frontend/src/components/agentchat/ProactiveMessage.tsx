@@ -2,6 +2,7 @@ import { fill, useT } from "@/i18n";
 import { useEventStore } from "@/store/events";
 
 import { LeadReply } from "./LeadReply";
+import { useDocumentLook, useLeadTurnClass } from "@/kael/sharedlook/documentLook"; // kael-hook: shared-look
 import type { NoticeItem } from "./reduce";
 
 /**
@@ -57,10 +58,12 @@ export function plainProactiveWords(item: NoticeItem, t: (key: string) => string
 export function ProactiveMessage({ item }: { item: NoticeItem }) {
   const t = useT();
   const words = str(item.data.voice).trim() || plainProactiveWords(item, t);
+  const documentLook = useDocumentLook(); // kael-hook: shared-look
+  const leadTurn = useLeadTurnClass(); // kael-hook: shared-look
   if (!words) return null;
   return (
-    <div className="lead-turn" data-testid="proactive-message" data-kind={item.kind} data-message-id={item.id}>
-      <div className="lead-face-lane" aria-hidden />
+    <div className={leadTurn} data-testid="proactive-message" data-kind={item.kind} data-message-id={item.id}>
+      {!documentLook && <div className="lead-face-lane" aria-hidden />}
       <div className="lead-turn-body">
         <LeadReply text={words} live={false} />
         {item.kind === "memory_tidy" ? (

@@ -1,6 +1,3 @@
-// Kael's replies drop their bubbles and run across this column (plainReplies.css).
-import "./plainReplies.css";
-
 /**
  * The width of the Dodaios chat column, shared by every piece that forms it:
  * the message thread, the topic chips bar, the composer and the call dock,

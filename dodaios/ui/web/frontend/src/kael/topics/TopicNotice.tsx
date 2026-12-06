@@ -3,6 +3,7 @@ import { CornerDownRight, Filter, HelpCircle, Plus } from "lucide-react";
 import type { NoticeItem, TimelineItem } from "@/components/agentchat/reduce";
 import { OWN_NOTICE_KINDS } from "@/components/agentchat/backgroundLine";
 import { OWN_BUBBLE } from "@/components/agentchat/LeadReply";
+import { useOwnBubble } from "@/kael/sharedlook/documentLook";
 import { fill, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { toggleTopicFilter, useTopicColours, useTopicThreadStore } from "./topicThread";
@@ -65,6 +66,8 @@ function MovedOut({ item }: { item: NoticeItem }) {
 
 function TopicQuestion({ item }: { item: NoticeItem }) {
   const t = useT();
+  // The person's bubble in the timeline's look, the same as their other messages.
+  const ownBubble = useOwnBubble(OWN_BUBBLE);
   const questionId = str(item.data.question_id);
   const answered = useTopicsStore((s) => Boolean(s.overview.messages[questionId]));
   const refresh = useTopicsStore((s) => s.refresh);
@@ -93,7 +96,7 @@ function TopicQuestion({ item }: { item: NoticeItem }) {
 
   return (
     <div className="flex min-w-0 flex-col items-end gap-1" data-message-id={item.id} data-testid="kael-topic-question">
-      <div className={cn("text-[15px] leading-[23px] [overflow-wrap:anywhere]", OWN_BUBBLE)}>{item.text}</div>
+      <div className={cn("text-[15px] leading-[23px] [overflow-wrap:anywhere]", ownBubble)}>{item.text}</div>
       <div role="group" className="flex w-full max-w-[min(100%,420px)] flex-col gap-2 rounded-xl border border-border bg-card p-2.5 text-sm shadow-sm">
         <p className="flex items-start gap-1.5 font-medium">
           <HelpCircle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
@@ -120,6 +123,8 @@ function TopicQuestion({ item }: { item: NoticeItem }) {
 
 function RoutedMessage({ item }: { item: NoticeItem }) {
   const t = useT();
+  // The person's bubble in the timeline's look, the same as their other messages.
+  const ownBubble = useOwnBubble(OWN_BUBBLE);
   const messageId = str(item.data.message_id);
   const overview = useTopicsStore((s) => s.overview);
   const refresh = useTopicsStore((s) => s.refresh);
@@ -182,7 +187,7 @@ function RoutedMessage({ item }: { item: NoticeItem }) {
 
   return (
     <div ref={box} className="flex min-w-0 flex-col items-end gap-1" data-message-id={item.id} data-testid="kael-topic-message" data-topic={topicId}>
-      <div onContextMenu={onContextMenu} className={cn("text-[15px] leading-[23px] [overflow-wrap:anywhere]", OWN_BUBBLE)}>{item.text}</div>
+      <div onContextMenu={onContextMenu} className={cn("text-[15px] leading-[23px] [overflow-wrap:anywhere]", ownBubble)}>{item.text}</div>
       <button
         type="button"
         onClick={() => setOpen(!open)}
