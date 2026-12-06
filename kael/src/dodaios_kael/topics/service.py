@@ -29,6 +29,14 @@ router never sends a new message there (a message on that subject opens a new
 branch), and the digest leaves it out once it stops working. Nothing is
 deleted or stopped: its messages stay in the merged thread, and work running
 there goes on.
+
+A message already answered can be put under another topic without running it
+again (:func:`reclassify_message`): its exchange (the message and every turn
+that answered it) stays in the chat session where it ran, and the store records
+that range of events under its new topic. The merged thread draws it in the new
+topic's colour, and every reader of a topic (its card, the digest, the router)
+reads it there (:func:`topic_events`). A message still waiting or running moves
+as before (:func:`move_message`): it runs again in its new branch.
 """
 
 from __future__ import annotations
@@ -36,6 +44,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from dataclasses import dataclass, field
 from typing import Any, Final
 
 from dodaios_kael.topics import routing
@@ -62,6 +71,15 @@ _DIGEST_TOPICS: Final[int] = 8
 _DIGEST_CHARS: Final[int] = 1_600
 _READ_CHARS: Final[int] = 24_000
 _RECENT_FOR_ROUTING: Final[int] = 4
+#: What a placed exchange is read from in the session where it ran (no tool output).
+_SPAN_KINDS: Final[tuple[str, ...]] = (
+    "user_message",
+    "assistant_text",
+    "turn_started",
+    "turn_finished",
+)
+#: What locating an exchange reads: messages, turns, and the queue's notices.
+_LOCATE_KINDS: Final[tuple[str, ...]] = ("user_message", "turn_started", "notice")
 
 
 # ------------------------------------------------------------------ reading
@@ -151,7 +169,7 @@ def _waiting_queue(svc: Any, session_id: str) -> bool:
 
 def card(svc: Any, topic: Topic, events: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """One branch as the main conversation shows it: title, state, last useful line."""
-    events = _events(svc, topic.session_id) if events is None else events
+    events = topic_events(svc, topic) if events is None else events
     said = exchanges(events)
     running = bool(svc.is_running(topic.session_id)) or _waiting_queue(svc, topic.session_id)
     last_answer = next((text for who, text, _ in reversed(said) if who == "assistant"), "")
@@ -191,7 +209,8 @@ def overview(svc: Any, parent_id: str) -> dict[str, Any]:
     """Every branch of a conversation as cards, and where each routed message went."""
     store = get_store()
     topics = store.topics(parent_id)
-    cards = [card(svc, topic) for topic in topics]
+    placed = placements(svc, parent_id)
+    cards = [card(svc, topic, topic_events(svc, topic, placed)) for topic in topics]
     cards.sort(key=lambda item: item["updated_ms"], reverse=True)
     titles = {topic.topic_id: topic.title for topic in topics}
     messages = {
@@ -204,7 +223,24 @@ def overview(svc: Any, parent_id: str) -> dict[str, Any]:
     }
     # A question the person answered (or that took its default) is a routed
     # message under the question's id: its card turns into the message's label.
-    return {"session_id": parent_id, "topics": cards, "messages": messages}
+    # ``placements``: exchanges drawn under another topic than the session they
+    # ran in (the thread colours them by this; ``to_seq`` 0 = still open).
+    return {
+        "session_id": parent_id,
+        "topics": cards,
+        "messages": messages,
+        "placements": [
+            {
+                "message_id": span.message_id,
+                "session_id": span.placed_session,
+                "from_seq": span.placed_from,
+                "to_seq": span.placed_to,
+                "text": span.text,
+                "topic_id": span.topic_id,
+            }
+            for span in placed
+        ],
+    }
 
 
 def transcript(events: list[dict[str, Any]], max_chars: int) -> str:
@@ -217,8 +253,160 @@ def transcript(events: list[dict[str, Any]], max_chars: int) -> str:
 
 
 def read_topic(svc: Any, topic: Topic, max_chars: int = _READ_CHARS) -> dict[str, Any]:
-    events = _events(svc, topic.session_id, tail=2_000)
+    events = topic_events(svc, topic, tail=2_000)
     return {**card(svc, topic, events), "transcript": transcript(events, max_chars)}
+
+
+# ------------------------------------------------- reclassified exchanges
+
+
+def _said_text(payload: dict[str, Any]) -> str:
+    """What the person wrote, as their bubble shows it (``typed`` without the files' text)."""
+    typed = payload.get("typed")
+    if isinstance(typed, str) and typed.strip():
+        return typed.strip()
+    return str(payload.get("text") or "").strip()
+
+
+def _is_user_message(event: dict[str, Any]) -> bool:
+    """A message that opens a turn of this chat (not one steered into a running turn)."""
+    payload = event.get("payload") or {}
+    return (
+        event.get("kind") == "user_message"
+        and not payload.get("steered")
+        and not payload.get("agent_id")
+    )
+
+
+def _is_person(event: dict[str, Any]) -> bool:
+    """A message the person wrote (a background result reopens an earlier request instead)."""
+    return _is_user_message(event) and (event.get("payload") or {}).get("origin") != "background"
+
+
+def _span_of(spans: list[RoutedMessage], seq: int) -> RoutedMessage | None:
+    for span in spans:
+        if seq >= span.placed_from and (not span.placed_to or seq < span.placed_to):
+            return span
+    return None
+
+
+def attribute(
+    events: list[dict[str, Any]], default: str, spans: list[RoutedMessage]
+) -> list[tuple[str, dict[str, Any]]]:
+    """``(topic_id, event)`` for events of one session, ``default`` outside every span.
+
+    A span is a placed exchange of this session (``placed_from`` to
+    ``placed_to``). The result of an earlier request that comes back later
+    (a background message, after its agents finished) follows that request.
+    Mirrored in ``frontend/src/kael/topics/topicThread.ts`` (``placeItems``).
+    """
+    if not spans:
+        return [(default, event) for event in events]
+    by_text = {span.text.strip(): span.topic_id for span in spans}
+    first = _span_of(spans, int(events[0].get("seq") or 0)) if events else None
+    current = first.topic_id if first else default
+    out: list[tuple[str, dict[str, Any]]] = []
+    for event in events:
+        span = _span_of(spans, int(event.get("seq") or 0))
+        if _is_user_message(event):
+            payload = event.get("payload") or {}
+            if span is not None:
+                current = span.topic_id
+            elif payload.get("origin") == "background":
+                current = by_text.get(_said_text(payload), default)
+            else:
+                current = default
+        elif span is not None:
+            current = span.topic_id
+        out.append((current, event))
+    return out
+
+
+#: Events of closed spans, by ``(session, from, to)``: an exchange that ended never changes.
+_span_cache: dict[tuple[str, int, int], list[dict[str, Any]]] = {}
+_SPAN_CACHE_SIZE: Final[int] = 128
+
+
+def _span_events(svc: Any, span: RoutedMessage) -> list[dict[str, Any]]:
+    """What was said in a placed exchange, read from the session where it ran."""
+    key = (span.placed_session, span.placed_from, span.placed_to)
+    if span.placed_to and key in _span_cache:
+        return _span_cache[key]
+    try:
+        events = list(
+            svc.store.list_events_of(
+                span.placed_session, _SPAN_KINDS, after_seq=max(0, span.placed_from - 1)
+            )
+        )
+    except Exception:  # noqa: BLE001 - a log that cannot be read shows the exchange as empty
+        log.warning("kael topics: exchange %s not read", span.message_id, exc_info=True)
+        return []
+    if span.placed_to:
+        events = [event for event in events if int(event.get("seq") or 0) < span.placed_to]
+    else:
+        later = next(
+            (event for event in events[1:] if _is_person(event)),
+            None,
+        )
+        if later is not None:
+            events = [event for event in events if event["seq"] < later["seq"]]
+    if span.placed_to:
+        if len(_span_cache) >= _SPAN_CACHE_SIZE:
+            _span_cache.pop(next(iter(_span_cache)))
+        _span_cache[key] = events
+    return events
+
+
+def placements(svc: Any, parent_id: str) -> list[RoutedMessage]:
+    """The placed exchanges of a conversation; an open one is closed once the person wrote again."""
+    store = get_store()
+    placed = store.placements(parent_id)
+    for span in placed:
+        if span.placed_to:
+            continue
+        try:
+            later = svc.store.list_events_of(
+                span.placed_session, ("user_message",), after_seq=span.placed_from
+            )
+        except Exception:  # noqa: BLE001 - it stays open; the next read tries again
+            log.debug("kael topics: placement %s not checked", span.message_id, exc_info=True)
+            continue
+        nxt = next((event for event in later if _is_person(event)), None)
+        if nxt is not None:
+            span.placed_to = int(nxt["seq"])
+            store.close_placement(span.message_id, span.placed_to)
+    return placed
+
+
+def topic_events(
+    svc: Any,
+    topic: Topic,
+    placed: list[RoutedMessage] | None = None,
+    tail: int = _TAIL_EVENTS,
+) -> list[dict[str, Any]]:
+    """A topic's events, by where its messages are placed now.
+
+    Its own session's events, without the exchanges placed under another
+    topic, with the exchanges of other sessions placed under it, in time order.
+    """
+    placed = placements(svc, topic.parent_session) if placed is None else placed
+    own = _events(svc, topic.session_id, tail)
+    spans = [span for span in placed if span.placed_session == topic.session_id]
+    if spans:
+        own = [
+            event
+            for owner, event in attribute(own, topic.topic_id, spans)
+            if owner == topic.topic_id
+        ]
+    imported = [
+        event
+        for span in placed
+        if span.topic_id == topic.topic_id and span.placed_session != topic.session_id
+        for event in _span_events(svc, span)
+    ]
+    if not imported:
+        return own
+    return sorted([*own, *imported], key=lambda event: int(event.get("ts_ms") or 0))
 
 
 # ------------------------------------------------------- what turns are told
@@ -227,6 +415,7 @@ def read_topic(svc: Any, topic: Topic, max_chars: int = _READ_CHARS) -> dict[str
 def main_note(svc: Any, session_id: str) -> str:
     """The digest of every branch, for a turn of the main conversation; ``""`` with none."""
     topics = get_store().topics(session_id)
+    placed = placements(svc, session_id)
     # An archived branch is left out, unless it still works (it is only hidden).
     topics = [
         topic
@@ -244,10 +433,13 @@ def main_note(svc: Any, session_id: str) -> str:
         "stands, answer from its branch below, not from memory. To read a whole branch, "
         'use run-app-action with action_id "kael_topic_read" and params {"topic_id": ...}; '
         'to have a branch do something, action_id "kael_topic_send" with params '
-        '{"topic_id": ..., "body": {"text": ...}}: the instruction runs there, on its own.'
+        '{"topic_id": ..., "body": {"text": ...}}: the instruction runs there, on its own. '
+        "To put a past message under another topic without running it again, action_id "
+        '"kael_topic_reclassify" (the messages and their ids: "kael_topic_exchanges"); '
+        'to rename a topic, "kael_topic_rename".'
     ]
     for topic in topics:
-        events = _events(svc, topic.session_id)
+        events = topic_events(svc, topic, placed)
         state = card(svc, topic, events)["state"]
         body = transcript(events, _DIGEST_CHARS) or "(nothing said yet)"
         parts.append(f'\n### "{topic.title}" (topic_id={topic.topic_id}, state: {state})\n{body}')
@@ -324,11 +516,12 @@ def _views(svc: Any, parent_id: str) -> list[routing.TopicView]:
         by_topic.setdefault(message.topic_id, []).append(message.text)
     previous = routed[-1].topic_id if routed else ""
     openers = store.openers(parent_id)
+    placed = placements(svc, parent_id)
     views = []
     # An archived branch takes no new message: one on its subject opens a new branch.
     for topic in store.topics(parent_id, archived=False):
         recent = by_topic.get(topic.topic_id, [])[-_RECENT_FOR_ROUTING:]
-        said = exchanges(_events(svc, topic.session_id, 40))
+        said = exchanges(topic_events(svc, topic, placed, 40))
         last = next((text for who, text, _ in reversed(said) if who == "assistant"), "")
         if last:
             recent = [*recent, last[-400:]]
@@ -670,6 +863,281 @@ def archive_topic(svc: Any, topic: Topic) -> dict[str, Any]:
     archived = store.topic(topic.topic_id) or topic
     log.info("kael topics: topic %s archived", topic.topic_id)
     return card(svc, archived)
+
+
+# ------------------------------------------------------------ reclassifying
+
+
+class ExchangeRunning(Exception):
+    """A message written straight into a chat is still being answered: no move yet."""
+
+
+@dataclass(slots=True)
+class Exchange:
+    """A message the person wrote in one chat session, and the turns that answered it."""
+
+    session_id: str
+    #: The ``seq`` of the message, and of the next one the person wrote there (0: none yet).
+    from_seq: int
+    to_seq: int
+    text: str
+    ts_ms: int
+    turn_ids: list[str] = field(default_factory=list)
+    #: Queue ids of the messages of this exchange that waited before running.
+    queue_ids: list[str] = field(default_factory=list)
+    running: bool = False
+
+
+def session_exchanges(svc: Any, session_id: str) -> list[Exchange]:
+    """Every message the person wrote in a chat session, with the turns that answered it."""
+    try:
+        events = list(svc.store.list_events_of(session_id, _LOCATE_KINDS))
+    except Exception:  # noqa: BLE001 - an unreadable log has nothing to place
+        log.warning("kael topics: exchanges of %s not read", session_id, exc_info=True)
+        return []
+    found: list[Exchange] = []
+    by_text: dict[str, Exchange] = {}
+    current: Exchange | None = None
+    queued: dict[str, str] = {}  # turn id -> queue id of the message that started it
+    for event in events:
+        payload = event.get("payload") or {}
+        seq = int(event.get("seq") or 0)
+        if _is_person(event):
+            if current is not None:
+                current.to_seq = seq
+            stamp = int(event.get("ts_ms") or 0)
+            current = Exchange(session_id, seq, 0, _said_text(payload), stamp)
+            found.append(current)
+            by_text[current.text] = current
+        elif _is_user_message(event):
+            # A background result belongs to the request it answers, when it is in this chat.
+            current = by_text.get(_said_text(payload), current)
+        elif event.get("kind") == "turn_started" and current is not None:
+            turn_id = str(payload.get("turn_id") or "")
+            if turn_id and not payload.get("agent_id"):
+                current.turn_ids.append(turn_id)
+        elif (
+            event.get("kind") == "notice"
+            and payload.get("kind") == "message_dequeued"
+            and payload.get("status") == "sent"
+            and payload.get("turn_id")
+        ):
+            queued[str(payload["turn_id"])] = str(payload.get("queue_id") or "")
+    for exchange in found:
+        exchange.queue_ids = [queued[turn] for turn in exchange.turn_ids if queued.get(turn)]
+    if found and svc.is_running(session_id):
+        run = getattr(svc, "_running", {}).get(session_id)
+        running_turn = str(getattr(run, "turn_id", "") or "")
+        for exchange in found:
+            # The running turn's exchange; unknown, the newest one.
+            exchange.running = (
+                running_turn in exchange.turn_ids if running_turn else exchange is found[-1]
+            )
+    return found
+
+
+def _exchange_of(svc: Any, session_id: str, message: RoutedMessage) -> Exchange | None:
+    """Where a routed message ran in ``session_id``; ``None`` while it waits in the queue."""
+    found = session_exchanges(svc, session_id)
+    for exchange in found:
+        if (message.turn_id and message.turn_id in exchange.turn_ids) or (
+            message.queue_id and message.queue_id in exchange.queue_ids
+        ):
+            return exchange
+    if message.queue_id and not message.turn_id:
+        return None  # not dequeued yet: it is still waiting
+    # No turn recorded: the newest exchange with its words, written after it was routed.
+    candidates = [
+        exchange
+        for exchange in found
+        if exchange.text == message.text.strip() and exchange.ts_ms >= message.created_ms - 60_000
+    ]
+    return candidates[-1] if candidates else None
+
+
+def _target(store: Any, parent_id: str, topic_id: str) -> Topic | None:
+    """The topic a message goes to (``None``: a new one); :class:`LookupError` for a wrong id."""
+    if not topic_id:
+        return None
+    target = store.topic(topic_id)
+    if target is None or target.parent_session != parent_id or target.archived:
+        raise LookupError("topic")
+    return target
+
+
+def _result(message_id: str, target: Topic, *, moved: bool) -> dict[str, Any]:
+    return {
+        "message_id": message_id,
+        "topic_id": target.topic_id,
+        "title": target.title,
+        "branch_session": target.session_id,
+        "moved": moved,
+        "reran": False,
+    }
+
+
+async def reclassify_message(
+    svc: Any, message_id: str, *, topic_id: str = "", new_title: str = "", parent_id: str = ""
+) -> dict[str, Any]:
+    """Put a message under another topic (a new one for ``topic_id`` ""), not running it again.
+
+    ``message_id`` is a routed message's id, or the first turn id of a message
+    written straight into a chat (in a branch, or answered by the main
+    conversation ``parent_id``), as :func:`list_exchanges` gives them. Its
+    exchange stays where it ran and is read under the new topic from now on;
+    no turn starts, no notice is posted. A routed message still waiting or
+    running moves as before (:func:`move_message`: it runs again in its new
+    branch); a message written straight into a chat and still running raises
+    :class:`ExchangeRunning`. :class:`LookupError` for an unknown message or topic.
+    """
+    store = get_store()
+    message = store.message(message_id)
+    if message is not None:
+        target = _target(store, message.parent_session, topic_id)
+        if target is not None and target.topic_id == message.topic_id:
+            return _result(message_id, target, moved=False)
+        source = store.topic(message.topic_id)
+        holder = message.placed_session or (source.session_id if source is not None else "")
+        if message.placed:
+            span = (message.placed_from, message.placed_to)
+        else:
+            exchange = (
+                await asyncio.to_thread(_exchange_of, svc, holder, message) if holder else None
+            )
+            if exchange is None or exchange.running:
+                moved = await move_message(svc, message_id, topic_id=topic_id, new_title=new_title)
+                return {**moved, "reran": bool(moved.get("moved"))}
+            span = (exchange.from_seq, exchange.to_seq)
+        if target is None:
+            target = await open_topic(
+                svc, message.parent_session, new_title or routing.title_from(message.text)
+            )
+        home = target.session_id == holder
+        store.place_message(
+            message_id,
+            target.topic_id,
+            session_id="" if home else holder,
+            from_seq=0 if home else span[0],
+            to_seq=0 if home else span[1],
+            moved_from=message.topic_id,
+        )
+        log.info("kael topics: message %s placed under %s", message_id, target.topic_id)
+        return _result(message_id, target, moved=True)
+
+    # A message never routed: found by the first turn that answered it.
+    if not parent_id:
+        raise LookupError("message")
+    sessions = [parent_id, *(topic.session_id for topic in store.topics(parent_id))]
+    found: Exchange | None = None
+    for session_id in sessions:
+        exchanges_here = await asyncio.to_thread(session_exchanges, svc, session_id)
+        found = next((item for item in exchanges_here if message_id in item.turn_ids), None)
+        if found is not None:
+            break
+    if found is None:
+        raise LookupError("message")
+    if found.running:
+        raise ExchangeRunning(message_id)
+    home_topic = store.topic_of_session(found.session_id)
+    target = _target(store, parent_id, topic_id)
+    if target is not None and home_topic is not None and target.topic_id == home_topic.topic_id:
+        return _result(message_id, target, moved=False)
+    if target is None:
+        target = await open_topic(svc, parent_id, new_title or routing.title_from(found.text))
+    store.add_message(
+        parent_id,
+        target.topic_id,
+        found.text,
+        turn_id=message_id,
+        moved_from=home_topic.topic_id if home_topic is not None else "",
+        message_id=message_id,
+        created_ms=found.ts_ms,
+        placed_session=found.session_id,
+        placed_from=found.from_seq,
+        placed_to=found.to_seq,
+    )
+    log.info("kael topics: exchange %s placed under %s", message_id, target.topic_id)
+    return _result(message_id, target, moved=True)
+
+
+def rename_topic(svc: Any, topic: Topic, title: str) -> dict[str, Any]:
+    """Give a branch a new title (its chip, its labels, the router's view of it)."""
+    title = " ".join(title.split())[:80]
+    if not title:
+        raise ValueError("a title is needed")
+    store = get_store()
+    store.rename(topic.topic_id, title)
+    renamed = store.topic(topic.topic_id) or topic
+    log.info("kael topics: topic %s renamed", topic.topic_id)
+    return card(svc, renamed)
+
+
+def list_exchanges(svc: Any, parent_id: str, max_chars: int = 240) -> dict[str, Any]:
+    """Every message the person wrote in a conversation, with the topic it stands under now.
+
+    For re-sorting: each entry's ``message_id`` is what :func:`reclassify_message`
+    takes. ``topic_id`` "" is the main conversation; ``state`` is ``done``,
+    ``running`` or ``waiting`` (queued: it moves by running again).
+    """
+    store = get_store()
+    topics = store.topics(parent_id)
+    titles = {topic.topic_id: topic.title for topic in topics}
+    routed = store.messages(parent_id, limit=5_000)
+    placed = {(m.placed_session, m.placed_from): m for m in routed if m.placed}
+    by_turn = {m.turn_id: m for m in routed if m.turn_id}
+    by_queue = {m.queue_id: m for m in routed if m.queue_id}
+    seen: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for session_id, home in [("", parent_id), *((t.topic_id, t.session_id) for t in topics)]:
+        for exchange in session_exchanges(svc, home):
+            message = placed.get((home, exchange.from_seq)) or next(
+                (
+                    m
+                    for m in (
+                        *(by_turn.get(turn) for turn in exchange.turn_ids),
+                        *(by_queue.get(queue) for queue in exchange.queue_ids),
+                    )
+                    if m is not None
+                ),
+                None,
+            )
+            if message is None and not exchange.turn_ids:
+                continue  # never answered (a command, a cancelled send): nothing to place
+            message_id = message.message_id if message is not None else exchange.turn_ids[0]
+            if message_id in seen:
+                continue
+            seen.add(message_id)
+            topic_id = message.topic_id if message is not None else session_id
+            out.append(
+                {
+                    "message_id": message_id,
+                    "routed": message is not None,
+                    "session_id": home,
+                    "seq": exchange.from_seq,
+                    "ts_ms": exchange.ts_ms,
+                    "text": exchange.text[:max_chars],
+                    "topic_id": topic_id,
+                    "title": titles.get(topic_id, ""),
+                    "state": RUNNING if exchange.running else DONE,
+                }
+            )
+    for message in routed:
+        if message.message_id not in seen:  # still in a queue, not run yet
+            out.append(
+                {
+                    "message_id": message.message_id,
+                    "routed": True,
+                    "session_id": "",
+                    "seq": 0,
+                    "ts_ms": message.created_ms,
+                    "text": message.text[:max_chars],
+                    "topic_id": message.topic_id,
+                    "title": titles.get(message.topic_id, ""),
+                    "state": WAITING,
+                }
+            )
+    out.sort(key=lambda item: item["ts_ms"])
+    return {"session_id": parent_id, "topics": titles, "exchanges": out}
 
 
 async def send_to_topic(svc: Any, topic: Topic, text: str) -> dict[str, Any]:
