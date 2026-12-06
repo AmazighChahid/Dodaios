@@ -155,7 +155,8 @@ function RoutedMessage({ item }: { item: NoticeItem }) {
     event.preventDefault();
     if (name.trim()) void move("", name.trim());
   };
-  const others = overview.topics.filter((card) => card.topic_id !== topicId);
+  // An archived topic takes nothing new: not a place to move a message to.
+  const others = overview.topics.filter((card) => card.topic_id !== topicId && !card.archived);
   // The message's own context menu: the move menu, not the browser's.
   const onContextMenu = (event: MouseEvent) => {
     if (window.getSelection()?.toString()) return; // copying a selection keeps the browser's menu

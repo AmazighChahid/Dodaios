@@ -12599,7 +12599,9 @@
       "ask_question": "Is this about “{title}” or a new subject?",
       "ask_new": "New subject",
       "ask_default": "Without an answer, it goes to “{title}” in {minutes} min.",
-      "ask_failed": "The answer could not be sent."
+      "ask_failed": "The answer could not be sent.",
+      "archive": "Archive {title}",
+      "archive_hint": "Archive this topic: its chip goes, its messages stay in the conversation"
     }
   }
 }

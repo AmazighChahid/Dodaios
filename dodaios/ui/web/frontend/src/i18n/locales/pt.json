@@ -12599,7 +12599,9 @@
       "ask_question": "Isto é sobre “{title}” ou um assunto novo?",
       "ask_new": "Assunto novo",
       "ask_default": "Sem resposta, vai para “{title}” em {minutes} min.",
-      "ask_failed": "Não foi possível enviar a resposta."
+      "ask_failed": "Não foi possível enviar a resposta.",
+      "archive": "Arquivar {title}",
+      "archive_hint": "Arquivar este tópico: a etiqueta some, as mensagens ficam na conversa"
     }
   }
 }

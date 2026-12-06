@@ -10,7 +10,8 @@ Two patches, no upstream file touched (the logic is in ``dodaios_kael.topics``):
   frontend then draws no turn of the main conversation for it
   (``store/agentChat.ts``). When the router asks the person "topic X or a
   new subject?", ``topic.asked`` is set and the message waits for the answer
-  (``POST /kael/topics/questions/{id}/answer``). The routes the topic cards and
+  (``POST /kael/topics/questions/{id}/answer``); ``POST /kael/topics/{id}/archive``
+  hides a branch. The routes the topic cards and
   the main conversation use are added under ``/api/agent-chat/kael/topics``.
 * ``dodaios.agent_chat.side_threads``: ``context_note`` also tells a branch's
   turn that it is a branch (with the main conversation's brief on its first
@@ -206,6 +207,14 @@ def apply_routes(module: ModuleType) -> None:
         except (NoSuchSession, QueueFull, SessionBusy, PermissionError, ValueError) as exc:
             raise _http(exc) from exc
 
+    async def archive_topic(topic_id: str, request: Request) -> dict[str, Any]:
+        """Archive a topic branch: hidden from the chips and the router, nothing deleted.
+
+        Work running in the branch goes on; its messages stay in the thread.
+        """
+        svc = await _r._async_service(request)  # noqa: SLF001
+        return await asyncio.to_thread(topics.archive_topic, svc, _topic(topic_id))
+
     async def move_message(message_id: str, body: MoveMessage, request: Request) -> dict[str, Any]:
         """Move a message the person sent to another topic branch, or to a new one."""
         svc = await _r._async_service(request)  # noqa: SLF001
@@ -253,6 +262,13 @@ def apply_routes(module: ModuleType) -> None:
         status_code=202,
         operation_id="kael_topic_send",
         summary="Send an instruction into a topic branch",
+    )
+    router.add_api_route(
+        "/kael/topics/{topic_id}/archive",
+        archive_topic,
+        methods=["POST"],
+        operation_id="kael_topic_archive",
+        summary="Archive a topic branch (hide it; nothing is deleted or stopped)",
     )
     router.add_api_route(
         "/kael/topics/messages/{message_id}/move",

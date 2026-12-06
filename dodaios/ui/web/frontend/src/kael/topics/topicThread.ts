@@ -349,9 +349,9 @@ export function useTopicThread(items: TimelineItem[], activeSessionId: string | 
     for (const sessionId of branches.keys()) disconnect(sessionId);
   }, []);
 
-  // A filter on a topic that is gone shows everything again.
+  // A filter on a topic that is gone (or archived, on this device or another) shows everything again.
   useEffect(() => {
-    if (filter && !overview.topics.some((topic) => topic.topic_id === filter)) useTopicThreadStore.getState().setFilter(null);
+    if (filter && !overview.topics.some((topic) => topic.topic_id === filter && !topic.archived)) useTopicThreadStore.getState().setFilter(null);
   }, [filter, overview.topics]);
 
   const thread = useMemo(() => {

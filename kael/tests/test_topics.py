@@ -695,3 +695,60 @@ def test_an_unanswered_question_never_loses_the_message(chat: Chat, monkeypatch)
 
 def get_store_pending(chat: Chat) -> list:
     return chat.topics.pending_questions(chat.lead)
+
+
+def test_an_archived_topic_is_hidden_from_the_router_but_keeps_its_work(chat: Chat) -> None:
+    url = f"/api/agent-chat/sessions/{chat.lead}/messages"
+    release = chat.hold(KITCHEN)
+    with _client(chat) as client:
+        kitchen = client.post(url, json={"text": KITCHEN}).json()["topic"]
+        _wait(client, _until, lambda: len(chat.prompts) == 1)
+        archived = client.post(f"/api/agent-chat/kael/topics/{kitchen['topic_id']}/archive")
+        assert archived.status_code == 200
+        assert archived.json()["archived"] is True
+        # Archiving stops nothing: the kitchen turn is still at work, and finishes.
+        assert chat.svc.is_running(kitchen["branch_session"])
+        overview = client.get("/api/agent-chat/kael/topics").json()
+        card = next(c for c in overview["topics"] if c["topic_id"] == kitchen["topic_id"])
+        assert card["archived"] is True and card["state"] == "running"
+        # Its routed message still says where it went (the thread keeps it).
+        assert overview["messages"][kitchen["message_id"]]["topic_id"] == kitchen["topic_id"]
+        # A new message on that subject opens a new branch instead.
+        again = client.post(url, json={"text": "And the kitchen tiles too"}).json()["topic"]
+        assert again["topic_id"] != kitchen["topic_id"]
+        # Nothing can be moved into it either.
+        moved = client.post(
+            f"/api/agent-chat/kael/topics/messages/{again['message_id']}/move",
+            json={"topic_id": kitchen["topic_id"]},
+        )
+        assert moved.status_code == 404
+        release.set()
+        _wait(client, _until, lambda: not chat.svc.is_running(kitchen["branch_session"]))
+        assert client.post("/api/agent-chat/kael/topics/nope/archive").status_code == 404
+
+
+def test_archiving_keeps_its_first_time_and_old_databases_gain_the_column(tmp_path) -> None:
+    import sqlite3
+
+    path = tmp_path / "old.db"
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        "CREATE TABLE topics (topic_id TEXT PRIMARY KEY, parent_session TEXT NOT NULL, "
+        "session_id TEXT NOT NULL UNIQUE, title TEXT NOT NULL, brief TEXT NOT NULL DEFAULT '', "
+        "created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);"
+        "INSERT INTO topics VALUES ('t1', 'main', 's1', 'Kitchen', '', 1, 1);"
+    )
+    conn.commit()
+    conn.close()
+    store = TopicStore(path)
+    try:
+        assert store.topic("t1") is not None and not store.topic("t1").archived
+        assert store.archive("t1") and not store.archive("nope")
+        first = store.topic("t1").archived_ms
+        assert first > 0
+        store.archive("t1")
+        assert store.topic("t1").archived_ms == first
+        assert [t.topic_id for t in store.topics("main")] == ["t1"]
+        assert store.topics("main", archived=False) == []
+    finally:
+        store.close()

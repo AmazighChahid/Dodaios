@@ -12599,7 +12599,9 @@
       "ask_question": "¿Esto es de «{title}» o es un tema nuevo?",
       "ask_new": "Tema nuevo",
       "ask_default": "Sin respuesta, irá a «{title}» en {minutes} min.",
-      "ask_failed": "No se pudo enviar la respuesta."
+      "ask_failed": "No se pudo enviar la respuesta.",
+      "archive": "Archivar {title}",
+      "archive_hint": "Archivar este tema: su etiqueta desaparece, sus mensajes siguen en la conversación"
     }
   }
 }

@@ -1,11 +1,13 @@
 """Where topic branches are kept: ``<Dodaios data dir>/kael/topics.db``.
 
 Three tables. ``topics``: one row per branch of a conversation, with the chat
-session that carries it. ``topic_messages``: every message the person sent to
-the main conversation that was routed into a branch, so its label can say
-where it went and the person can move it. ``topic_questions``: a message the
-router was unsure about ("topic X or a new subject?"), kept whole until the
-person answers or it takes its default, so it is never lost.
+session that carries it, and when the person archived it (``archived_ms``: its
+chip is hidden and the router sends nothing new there; nothing is deleted).
+``topic_messages``: every message the person sent to the main conversation that
+was routed into a branch, so its label can say where it went and the person can
+move it. ``topic_questions``: a message the router was unsure about ("topic X or
+a new subject?"), kept whole until the person answers or it takes its default,
+so it is never lost.
 """
 
 from __future__ import annotations
@@ -27,7 +29,8 @@ CREATE TABLE IF NOT EXISTS topics (
     title          TEXT NOT NULL,
     brief          TEXT NOT NULL DEFAULT '',
     created_ms     INTEGER NOT NULL,
-    updated_ms     INTEGER NOT NULL
+    updated_ms     INTEGER NOT NULL,
+    archived_ms    INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_topics_parent ON topics(parent_session, updated_ms);
 CREATE TABLE IF NOT EXISTS topic_messages (
@@ -57,6 +60,12 @@ CREATE INDEX IF NOT EXISTS idx_topic_questions_parent
     ON topic_questions(parent_session, state, created_ms);
 """
 
+_TOPICS_ALL = "SELECT * FROM topics WHERE parent_session = ? ORDER BY updated_ms DESC, rowid DESC"
+_TOPICS_SHOWN = (
+    "SELECT * FROM topics WHERE parent_session = ? AND archived_ms = 0 "
+    "ORDER BY updated_ms DESC, rowid DESC"
+)
+
 #: States of a question: waiting for the person, being routed, routed.
 PENDING, CLAIMED, ANSWERED = "pending", "claimed", "answered"
 
@@ -74,6 +83,12 @@ class Topic:
     brief: str
     created_ms: int
     updated_ms: int
+    #: When the person archived the branch; 0 while it is shown.
+    archived_ms: int = 0
+
+    @property
+    def archived(self) -> bool:
+        return self.archived_ms > 0
 
 
 @dataclass(slots=True)
@@ -126,6 +141,11 @@ class TopicStore:
         self._conn.row_factory = sqlite3.Row
         with self._lock:
             self._conn.executescript(_SCHEMA)
+            columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(topics)")}
+            if "archived_ms" not in columns:  # a database from before archiving
+                self._conn.execute(
+                    "ALTER TABLE topics ADD COLUMN archived_ms INTEGER NOT NULL DEFAULT 0"
+                )
             self._conn.commit()
 
     def close(self) -> None:
@@ -139,20 +159,21 @@ class TopicStore:
         topic = Topic(uuid.uuid4().hex[:12], parent_session, session_id, title, brief, stamp, stamp)
         with self._lock:
             self._conn.execute(
-                "INSERT INTO topics VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO topics (topic_id, parent_session, session_id, title, brief, "
+                "created_ms, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (topic.topic_id, parent_session, session_id, title, brief, stamp, stamp),
             )
             self._conn.commit()
         return topic
 
-    def topics(self, parent_session: str) -> list[Topic]:
-        """The branches of one conversation, most recently active first."""
+    def topics(self, parent_session: str, *, archived: bool = True) -> list[Topic]:
+        """The branches of one conversation, most recently active first.
+
+        ``archived=False`` leaves out the ones the person archived.
+        """
+        query = _TOPICS_ALL if archived else _TOPICS_SHOWN
         with self._lock:
-            rows = self._conn.execute(
-                "SELECT * FROM topics WHERE parent_session = ? "
-                "ORDER BY updated_ms DESC, rowid DESC",
-                (parent_session,),
-            ).fetchall()
+            rows = self._conn.execute(query, (parent_session,)).fetchall()
         return [Topic(**dict(row)) for row in rows]
 
     def topic(self, topic_id: str) -> Topic | None:
@@ -180,6 +201,20 @@ class TopicStore:
         with self._lock:
             cur = self._conn.execute(
                 "UPDATE topics SET title = ? WHERE topic_id = ?", (title, topic_id)
+            )
+            self._conn.commit()
+        return cur.rowcount > 0
+
+    def archive(self, topic_id: str) -> bool:
+        """Hide a branch from the chips and from the router; ``False`` for an unknown one.
+
+        Archiving twice keeps the first time.
+        """
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE topics SET archived_ms = CASE WHEN archived_ms > 0 THEN archived_ms "
+                "ELSE ? END WHERE topic_id = ?",
+                (now_ms(), topic_id),
             )
             self._conn.commit()
         return cur.rowcount > 0

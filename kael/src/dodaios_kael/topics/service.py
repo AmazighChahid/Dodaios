@@ -23,6 +23,12 @@ The main conversation keeps:
 
 A branch's first turn starts on a brief of the main conversation (as a side
 thread does); its later turns are its own conversation.
+
+The person can archive a branch (:func:`archive_topic`): its chip goes, the
+router never sends a new message there (a message on that subject opens a new
+branch), and the digest leaves it out once it stops working. Nothing is
+deleted or stopped: its messages stay in the merged thread, and work running
+there goes on.
 """
 
 from __future__ import annotations
@@ -177,6 +183,7 @@ def card(svc: Any, topic: Topic, events: list[dict[str, Any]] | None = None) -> 
         "last_from": "assistant" if last_answer else ("person" if last_said else ""),
         "updated_ms": max(topic.updated_ms, last_said[2] if last_said else 0),
         "created_ms": topic.created_ms,
+        "archived": topic.archived,
     }
 
 
@@ -219,7 +226,15 @@ def read_topic(svc: Any, topic: Topic, max_chars: int = _READ_CHARS) -> dict[str
 
 def main_note(svc: Any, session_id: str) -> str:
     """The digest of every branch, for a turn of the main conversation; ``""`` with none."""
-    topics = get_store().topics(session_id)[:_DIGEST_TOPICS]
+    topics = get_store().topics(session_id)
+    # An archived branch is left out, unless it still works (it is only hidden).
+    topics = [
+        topic
+        for topic in topics
+        if not topic.archived
+        or bool(svc.is_running(topic.session_id))
+        or _waiting_queue(svc, topic.session_id)
+    ][:_DIGEST_TOPICS]
     if not topics:
         return ""
     parts = [
@@ -310,7 +325,8 @@ def _views(svc: Any, parent_id: str) -> list[routing.TopicView]:
     previous = routed[-1].topic_id if routed else ""
     openers = store.openers(parent_id)
     views = []
-    for topic in store.topics(parent_id):
+    # An archived branch takes no new message: one on its subject opens a new branch.
+    for topic in store.topics(parent_id, archived=False):
         recent = by_topic.get(topic.topic_id, [])[-_RECENT_FOR_ROUTING:]
         said = exchanges(_events(svc, topic.session_id, 40))
         last = next((text for who, text, _ in reversed(said) if who == "assistant"), "")
@@ -370,14 +386,14 @@ async def route_message(
     store = get_store()
     if decision.target == routing.ASK:
         candidate = store.topic(decision.topic_id)
-        if candidate is not None:
+        if candidate is not None and not candidate.archived:
             return await _ask(
                 svc, parent_id, candidate, decision, text, display, attachments, tool_choices
             )
     topic = (
         store.topic(decision.target) if decision.target not in (routing.NEW, routing.ASK) else None
     )
-    if topic is None:
+    if topic is None or topic.archived:
         topic = await open_topic(svc, parent_id, decision.title or routing.title_from(display))
     turn_id, queue_id = await _send(svc, topic.session_id, text, attachments, tool_choices)
     message = store.add_message(
@@ -498,7 +514,7 @@ async def answer_question(
         raise QuestionSettled(question_id)
     try:
         topic = None if new else store.topic(question.topic_id)
-        if topic is None:
+        if topic is None or topic.archived:  # archived while the question waited
             title = question.new_title or routing.title_from(question.text)
             topic = await open_topic(svc, question.parent_session, title)
         turn_id, queue_id = await _send(
@@ -593,7 +609,9 @@ async def move_message(
         raise LookupError("message")
     source = store.topic(message.topic_id)
     target = store.topic(topic_id) if topic_id else None
-    if topic_id and (target is None or target.parent_session != message.parent_session):
+    if topic_id and (
+        target is None or target.parent_session != message.parent_session or target.archived
+    ):
         raise LookupError("topic")
     if target is not None and source is not None and target.topic_id == source.topic_id:
         return {
@@ -639,6 +657,19 @@ async def move_message(
         "branch_session": target.session_id,
         "moved": True,
     }
+
+
+def archive_topic(svc: Any, topic: Topic) -> dict[str, Any]:
+    """Hide a branch: its chip goes and the router sends it nothing new.
+
+    Nothing is deleted and nothing is stopped: its messages stay in the merged
+    thread, a turn running there finishes, messages queued there still run.
+    """
+    store = get_store()
+    store.archive(topic.topic_id)
+    archived = store.topic(topic.topic_id) or topic
+    log.info("kael topics: topic %s archived", topic.topic_id)
+    return card(svc, archived)
 
 
 async def send_to_topic(svc: Any, topic: Topic, text: str) -> dict[str, Any]:

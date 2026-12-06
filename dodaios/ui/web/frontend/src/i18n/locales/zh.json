@@ -12599,7 +12599,9 @@
       "ask_question": "这是关于“{title}”，还是一个新话题？",
       "ask_new": "新话题",
       "ask_default": "如无回答，{minutes} 分钟后归入“{title}”。",
-      "ask_failed": "无法发送回答。"
+      "ask_failed": "无法发送回答。",
+      "archive": "归档“{title}”",
+      "archive_hint": "归档此话题：标签消失，消息仍保留在对话中"
     }
   }
 }
