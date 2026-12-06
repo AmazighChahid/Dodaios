@@ -8,6 +8,16 @@ import { useEffect, useState } from "react";
  */
 export const PHONE_QUERY = "(max-width: 767px), (max-device-width: 767px) and (pointer: coarse)";
 
+/**
+ * The phone's viewport: the screen's own width, and no zoom. A zoom (iOS zooms on focusing a
+ * field, a double tap zooms too) leaves the app wider than the screen, with a sideways scroll
+ * and no easy way back. `maximum-scale` stops the focus zoom on every field, contenteditable
+ * ones included; `user-scalable=no` stops the pinch wherever the browser honours it (a home
+ * screen app does; a Safari tab keeps its pinch, a platform limit). index.html ships the
+ * desktop value; usePhoneViewport swaps this one in while the window is a phone.
+ */
+export const PHONE_VIEWPORT = "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no";
+
 function matches(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches;
 }
@@ -42,13 +52,13 @@ export function usePhoneViewport(active: boolean): void {
     if (!active) return;
     const root = document.documentElement;
     const viewport = window.visualViewport;
-    // A phone shown as a desktop site (page laid out far wider than the screen): ask for the
-    // screen's own width, so the page is not drawn at 40 % and every control is not a speck.
+    // The page is exactly the screen's width and never zooms (see PHONE_VIEWPORT). This also
+    // undoes a phone shown as a desktop site (page laid out far wider than the screen), so the
+    // page is not drawn at 40 % and every control is not a speck. Set on mount, before any
+    // field can be focused; the shipped value comes back when the window stops being a phone.
     const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
     const shipped = meta?.content ?? null;
-    if (meta && window.screen.width <= 767 && window.innerWidth > 800) {
-      meta.content = "width=device-width, initial-scale=1.0";
-    }
+    if (meta && meta.content !== PHONE_VIEWPORT) meta.content = PHONE_VIEWPORT;
     let frame = 0;
     let height = "";
     let top = "";
