@@ -41,14 +41,32 @@ export interface RoutedMessage {
   moved: boolean;
 }
 
+/**
+ * A message put under another topic without running again: its exchange (the
+ * message and the turns that answered it) stays in the chat session where it
+ * ran, events `from_seq` to `to_seq` (excluded; 0 = still open), and is drawn
+ * under `topic_id`.
+ */
+export interface Placement {
+  message_id: string;
+  session_id: string;
+  from_seq: number;
+  to_seq: number;
+  /** What the person wrote: a result that comes back later follows it. */
+  text: string;
+  topic_id: string;
+}
+
 export interface TopicsOverview {
   /** The main conversation the branches belong to. */
   session_id: string;
   topics: TopicCard[];
   messages: Record<string, RoutedMessage>;
+  /** Absent from a backend older than reclassifying. */
+  placements?: Placement[];
 }
 
-const EMPTY: TopicsOverview = { session_id: "", topics: [], messages: {} };
+const EMPTY: TopicsOverview = { session_id: "", topics: [], messages: {}, placements: [] };
 
 export async function fetchTopics(): Promise<TopicsOverview> {
   const res = await fetch("/api/agent-chat/kael/topics");

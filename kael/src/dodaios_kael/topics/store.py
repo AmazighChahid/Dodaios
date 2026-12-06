@@ -5,9 +5,11 @@ session that carries it, and when the person archived it (``archived_ms``: its
 chip is hidden and the router sends nothing new there; nothing is deleted).
 ``topic_messages``: every message the person sent to the main conversation that
 was routed into a branch, so its label can say where it went and the person can
-move it. ``topic_questions``: a message the router was unsure about ("topic X or
-a new subject?"), kept whole until the person answers or it takes its default,
-so it is never lost.
+move it; a message reclassified without running again also records where its
+exchange stays (``placed_*``: a session and a range of its events), so the
+thread and the router read it under its new topic. ``topic_questions``: a
+message the router was unsure about ("topic X or a new subject?"), kept whole
+until the person answers or it takes its default, so it is never lost.
 """
 
 from __future__ import annotations
@@ -41,7 +43,10 @@ CREATE TABLE IF NOT EXISTS topic_messages (
     queue_id       TEXT NOT NULL DEFAULT '',
     turn_id        TEXT NOT NULL DEFAULT '',
     moved_from     TEXT NOT NULL DEFAULT '',
-    created_ms     INTEGER NOT NULL
+    created_ms     INTEGER NOT NULL,
+    placed_session TEXT NOT NULL DEFAULT '',
+    placed_from    INTEGER NOT NULL DEFAULT 0,
+    placed_to      INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_topic_messages_parent ON topic_messages(parent_session, created_ms);
 CREATE TABLE IF NOT EXISTS topic_questions (
@@ -64,6 +69,17 @@ _TOPICS_ALL = "SELECT * FROM topics WHERE parent_session = ? ORDER BY updated_ms
 _TOPICS_SHOWN = (
     "SELECT * FROM topics WHERE parent_session = ? AND archived_ms = 0 "
     "ORDER BY updated_ms DESC, rowid DESC"
+)
+
+#: Columns of ``topic_messages`` added after its first release (name, SQL type).
+_PLACED_COLUMNS = (
+    ("placed_session", "TEXT NOT NULL DEFAULT ''"),
+    ("placed_from", "INTEGER NOT NULL DEFAULT 0"),
+    ("placed_to", "INTEGER NOT NULL DEFAULT 0"),
+)
+_MESSAGE_COLUMNS = (
+    "message_id, parent_session, topic_id, text, queue_id, turn_id, moved_from, created_ms, "
+    "placed_session, placed_from, placed_to"
 )
 
 #: States of a question: waiting for the person, being routed, routed.
@@ -101,6 +117,19 @@ class RoutedMessage:
     turn_id: str
     moved_from: str
     created_ms: int
+    #: Reclassified without running again: the chat session that keeps the
+    #: exchange (the message and the answer it got), "" while it lives in its
+    #: topic's own session.
+    placed_session: str = ""
+    #: The event ``seq`` of the person's message in ``placed_session``.
+    placed_from: int = 0
+    #: The ``seq`` of the next message the person wrote there (the exchange ends
+    #: before it); 0 while there is none yet.
+    placed_to: int = 0
+
+    @property
+    def placed(self) -> bool:
+        return bool(self.placed_session)
 
 
 @dataclass(slots=True)
@@ -146,6 +175,14 @@ class TopicStore:
                 self._conn.execute(
                     "ALTER TABLE topics ADD COLUMN archived_ms INTEGER NOT NULL DEFAULT 0"
                 )
+            columns = {
+                row["name"] for row in self._conn.execute("PRAGMA table_info(topic_messages)")
+            }
+            for name, kind in _PLACED_COLUMNS:  # a database from before reclassifying
+                if name not in columns:
+                    self._conn.execute(
+                        f"ALTER TABLE topic_messages ADD COLUMN {name} {kind}"  # noqa: S608
+                    )
             self._conn.commit()
 
     def close(self) -> None:
@@ -198,6 +235,7 @@ class TopicStore:
             self._conn.commit()
 
     def rename(self, topic_id: str, title: str) -> bool:
+        """Give a branch a new title; ``False`` for an unknown one."""
         with self._lock:
             cur = self._conn.execute(
                 "UPDATE topics SET title = ? WHERE topic_id = ?", (title, topic_id)
@@ -237,6 +275,10 @@ class TopicStore:
         turn_id: str = "",
         moved_from: str = "",
         message_id: str = "",
+        created_ms: int = 0,
+        placed_session: str = "",
+        placed_from: int = 0,
+        placed_to: int = 0,
     ) -> RoutedMessage:
         message = RoutedMessage(
             message_id or uuid.uuid4().hex[:16],
@@ -246,11 +288,15 @@ class TopicStore:
             queue_id,
             turn_id,
             moved_from,
-            now_ms(),
+            created_ms or now_ms(),
+            placed_session,
+            placed_from,
+            placed_to,
         )
         with self._lock:
             self._conn.execute(
-                "INSERT INTO topic_messages VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                f"INSERT INTO topic_messages ({_MESSAGE_COLUMNS}) "  # noqa: S608
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     message.message_id,
                     parent_session,
@@ -260,6 +306,9 @@ class TopicStore:
                     turn_id,
                     moved_from,
                     message.created_ms,
+                    placed_session,
+                    placed_from,
+                    placed_to,
                 ),
             )
             self._conn.commit()
@@ -298,11 +347,56 @@ class TopicStore:
     ) -> None:
         with self._lock:
             self._conn.execute(
+                # Sent again: it lives in its new topic's own session now.
                 "UPDATE topic_messages SET moved_from = topic_id, topic_id = ?, queue_id = ?, "
-                "turn_id = ? WHERE message_id = ?",
+                "turn_id = ?, placed_session = '', placed_from = 0, placed_to = 0 "
+                "WHERE message_id = ?",
                 (topic_id, queue_id, turn_id, message_id),
             )
             self._conn.commit()
+
+    def place_message(
+        self,
+        message_id: str,
+        topic_id: str,
+        *,
+        session_id: str,
+        from_seq: int,
+        to_seq: int,
+        moved_from: str,
+    ) -> None:
+        """Put a message under ``topic_id`` without running it again.
+
+        Its exchange stays where it is, events ``from_seq`` to ``to_seq``
+        (excluded; 0: to the end) of ``session_id``; ``session_id == ""`` says
+        it lives in its topic's own session again.
+        """
+        with self._lock:
+            self._conn.execute(
+                "UPDATE topic_messages SET moved_from = ?, topic_id = ?, placed_session = ?, "
+                "placed_from = ?, placed_to = ? WHERE message_id = ?",
+                (moved_from, topic_id, session_id, int(from_seq), int(to_seq), message_id),
+            )
+            self._conn.commit()
+
+    def close_placement(self, message_id: str, to_seq: int) -> None:
+        """The person wrote again where a placed exchange lives: it ends before ``to_seq``."""
+        with self._lock:
+            self._conn.execute(
+                "UPDATE topic_messages SET placed_to = ? WHERE message_id = ? AND placed_to = 0",
+                (int(to_seq), message_id),
+            )
+            self._conn.commit()
+
+    def placements(self, parent_session: str) -> list[RoutedMessage]:
+        """A conversation's messages placed under another topic than their session's."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM topic_messages WHERE parent_session = ? AND placed_session != '' "
+                "ORDER BY created_ms, rowid",
+                (parent_session,),
+            ).fetchall()
+        return [RoutedMessage(**dict(row)) for row in rows]
 
     # ---------------------------------------------------------- questions
 

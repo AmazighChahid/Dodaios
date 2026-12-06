@@ -7,6 +7,9 @@
  * in time order, each marked with its topic's colour (`TopicEdge`). A row of
  * chips above the thread (`TopicsBar`) filters it to one topic; with a chip
  * selected, what the composer sends goes straight into that topic's session.
+ * A message the person put under another topic without running it again
+ * (`placements`) is drawn there, with the turns that answered it, though they
+ * stay in the session where they ran (`placeItems`).
  *
  * Hooks: `useTopicThread` and `useTopicDecide` in components/home/ChatStage.tsx,
  * `topicEdge` in components/agentchat/AgentTimeline.tsx (kael/HOOKS.md).
@@ -19,7 +22,7 @@ import { withOutbox } from "@/components/agentchat/outbox";
 import { withoutAnsweredResults } from "@/components/agentchat/agentResults";
 import { withoutBackgroundNotices } from "@/components/agentchat/backgroundNotices";
 import type { TimelineItem } from "@/components/agentchat/reduce";
-import { TOPIC_MESSAGE_NOTICE, TOPIC_MOVED_NOTICE, TOPIC_QUESTION_NOTICE, useTopicsStore, type TopicCard, type TopicsOverview } from "./topicsStore";
+import { TOPIC_MESSAGE_NOTICE, TOPIC_MOVED_NOTICE, TOPIC_QUESTION_NOTICE, useTopicsStore, type Placement, type TopicCard, type TopicsOverview } from "./topicsStore";
 
 // ------------------------------------------------------------------ colours
 
@@ -252,14 +255,54 @@ function shownByMain(items: readonly TimelineItem[], overview: TopicsOverview): 
   return out;
 }
 
-/** A branch's items as the merged thread draws them. */
-function branchItems(topic: TopicCard, store: AgentChatStoreHook, alreadyShown: Map<string, number> | undefined): TimelineItem[] {
+/** The `seq` of a person's message (its id is `u-<seq>`); 0 without one. */
+function userSeq(item: TimelineItem): number {
+  const match = /^u-(\d+)$/.exec(item.id);
+  const seq = match ? Number(match[1]) : 0;
+  // Without a seq the id carries a timestamp: no event to place.
+  return seq > 0 && seq < 1e12 ? seq : 0;
+}
+
+/**
+ * The topic each item of one chat session stands under: `fallback` (the
+ * session's own topic, "" for the main conversation) outside every placed
+ * exchange. A person's message inside a placement's range opens it; the turns
+ * after it follow it; a result that comes back later (a background message)
+ * follows the request it answers. Mirrors `attribute` in
+ * `dodaios_kael/topics/service.py`.
+ */
+function placeItems(items: readonly TimelineItem[], sessionId: string, fallback: string, placements: readonly Placement[]): string[] {
+  const spans = placements.filter((span) => span.session_id === sessionId);
+  if (!spans.length) return items.map(() => fallback);
+  const within = (seq: number) => spans.find((span) => seq >= span.from_seq && (span.to_seq === 0 || seq < span.to_seq));
+  const byText = new Map(spans.map((span) => [span.text.trim(), span.topic_id]));
+  let current = fallback;
+  return items.map((item) => {
+    if (item.type === "user") {
+      const seq = userSeq(item);
+      const span = seq ? within(seq) : undefined;
+      if (span) current = span.topic_id;
+      else if (item.origin === "background") current = byText.get(item.text.trim()) ?? fallback;
+      else current = fallback;
+    }
+    return current;
+  });
+}
+
+/** A branch's items as the merged thread draws them, each with the topic it stands under. */
+function branchItems(
+  topic: TopicCard,
+  store: AgentChatStoreHook,
+  alreadyShown: Map<string, number> | undefined,
+  placements: readonly Placement[],
+): { item: TimelineItem; topic: string }[] {
   const state = store.getState();
   const recorded = withoutBackgroundNotices(withoutAnsweredResults(state.timeline.items));
   const items = withOutbox(recorded, state.outbox, topic.session_id);
+  const owners = placeItems(items, topic.session_id, topic.topic_id, placements);
   const left = new Map(alreadyShown ?? []);
-  const out: TimelineItem[] = [];
-  for (const item of items) {
+  const out: { item: TimelineItem; topic: string }[] = [];
+  for (const [index, item] of items.entries()) {
     // The person's message routed here stands once: as the main
     // conversation's bubble, whose label moves it.
     if (item.type === "user") {
@@ -275,7 +318,7 @@ function branchItems(topic: TopicCard, store: AgentChatStoreHook, alreadyShown: 
       drawn = renamed.get(item) ?? { ...item, id: `kt:${topic.topic_id}:${item.id}` };
       renamed.set(item, drawn);
     }
-    out.push(drawn);
+    out.push({ item: drawn, topic: owners[index] });
   }
   return out;
 }
@@ -296,6 +339,8 @@ function mergeByTime(lists: TimelineItem[][]): TimelineItem[] {
 
 /** What each topic had answered when the person last saw it. */
 const seen = new Map<string, number>();
+/** The placements those counts were taken under: a reclassified answer is no new reply. */
+let seenPlacements = "";
 
 /**
  * The thread the main conversation shows: its own items, with every branch's
@@ -358,38 +403,54 @@ export function useTopicThread(items: TimelineItem[], activeSessionId: string | 
     void version;
     if (!merging) {
       marks = null;
-      return { items, activity: new Map<string, number>() };
+      return { items, activity: new Map<string, number>(), placed: "" };
     }
     const next = new WeakMap<object, string>();
+    const placements = overview.placements ?? [];
     const shown = shownByMain(items, overview);
+    // The main conversation's own messages stand under a topic once placed there.
+    const mainOwners = placeItems(items, overview.session_id, "", placements);
     const own: TimelineItem[] = [];
-    for (const item of items) {
-      const topic = routedTopic(item, overview);
+    for (const [index, item] of items.entries()) {
+      const topic = routedTopic(item, overview) ?? mainOwners[index];
       if (filter && topic !== filter && !pendingQuestion(item, overview)) continue;
-      next.set(item, topic ?? "");
+      next.set(item, topic);
       own.push(item);
     }
     const lists = [own];
-    const activity = new Map<string, number>();
+    const byTopic = new Map<string, TimelineItem[]>();
+    const read: string[] = [];
     for (const topic of overview.topics) {
       const entry = branches.get(topic.session_id);
       if (!entry) continue;
-      const drawn = branchItems(topic, entry.store, shown.get(topic.session_id));
-      activity.set(topic.topic_id, replies(drawn));
-      if (filter && topic.topic_id !== filter) continue;
-      for (const item of drawn) {
-        next.set(item, topic.topic_id);
+      read.push(topic.topic_id);
+      const list: TimelineItem[] = [];
+      for (const { item, topic: owner } of branchItems(topic, entry.store, shown.get(topic.session_id), placements)) {
+        const counted = byTopic.get(owner) ?? [];
+        counted.push(item);
+        byTopic.set(owner, counted);
+        if (filter && owner !== filter) continue;
+        next.set(item, owner);
         storeOfItem.set(item, entry.store);
+        list.push(item);
       }
-      lists.push(drawn);
+      if (list.length) lists.push(list);
     }
+    const activity = new Map(read.map((topicId) => [topicId, replies(byTopic.get(topicId) ?? [])]));
+    const placed = placements.map((span) => `${span.message_id}:${span.topic_id}`).join(" ");
     marks = next;
-    return { items: lists.length > 1 ? mergeByTime(lists) : own, activity };
+    return { items: lists.length > 1 ? mergeByTime(lists) : own, activity, placed };
   }, [items, merging, overview, filter, version]);
 
   // A reply that lands in a topic not on screen puts a dot on its chip.
   useEffect(() => {
     if (!merging) return;
+    if (thread.placed !== seenPlacements) {
+      // Messages were put under other topics: the counts move, nothing new landed.
+      seenPlacements = thread.placed;
+      for (const [topicId, count] of thread.activity) seen.set(topicId, count);
+      return;
+    }
     const unread = { ...useTopicThreadStore.getState().unread };
     let changed = false;
     for (const [topicId, count] of thread.activity) {

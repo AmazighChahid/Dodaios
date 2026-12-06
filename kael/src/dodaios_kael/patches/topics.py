@@ -11,7 +11,10 @@ Two patches, no upstream file touched (the logic is in ``dodaios_kael.topics``):
   (``store/agentChat.ts``). When the router asks the person "topic X or a
   new subject?", ``topic.asked`` is set and the message waits for the answer
   (``POST /kael/topics/questions/{id}/answer``); ``POST /kael/topics/{id}/archive``
-  hides a branch. The routes the topic cards and
+  hides a branch, ``POST /kael/topics/{id}/rename`` retitles it, and
+  ``POST /kael/topics/messages/{id}/reclassify`` puts an answered message under
+  another topic without running it again (``GET /kael/topics/exchanges`` lists
+  the messages and their ids). The routes the topic cards and
   the main conversation use are added under ``/api/agent-chat/kael/topics``.
 * ``dodaios.agent_chat.side_threads``: ``context_note`` also tells a branch's
   turn that it is a branch (with the main conversation's brief on its first
@@ -162,6 +165,9 @@ def apply_routes(module: ModuleType) -> None:
         #: The new branch's title (only without ``topic_id``).
         title: str = Field(default="", max_length=80)
 
+    class RenameTopic(BaseModel):
+        title: str = Field(min_length=1, max_length=80)
+
     async def _main_id(svc: Any, session_id: str | None) -> str:
         if session_id:
             return session_id
@@ -216,16 +222,48 @@ def apply_routes(module: ModuleType) -> None:
         return await asyncio.to_thread(topics.archive_topic, svc, _topic(topic_id))
 
     async def move_message(message_id: str, body: MoveMessage, request: Request) -> dict[str, Any]:
-        """Move a message the person sent to another topic branch, or to a new one."""
+        """Move a message the person sent to another topic branch, or to a new one.
+
+        An answered message is placed there without running again; one still
+        waiting or running runs again in its new branch (``reran``).
+        """
         svc = await _r._async_service(request)  # noqa: SLF001
         try:
-            return await topics.move_message(
-                svc, message_id, topic_id=body.topic_id.strip(), new_title=body.title.strip()
+            return await topics.reclassify_message(
+                svc,
+                message_id,
+                topic_id=body.topic_id.strip(),
+                new_title=body.title.strip(),
+                parent_id=await _main_id(svc, None),
             )
         except LookupError as exc:
             raise HTTPException(status_code=404, detail=f"{exc.args[0]} not found") from exc
+        except topics.ExchangeRunning as exc:
+            raise HTTPException(
+                status_code=409, detail="still being answered: move it once answered"
+            ) from exc
         except (NoSuchSession, QueueFull, SessionBusy, PermissionError, ValueError) as exc:
             raise _http(exc) from exc
+
+    async def rename_topic(topic_id: str, body: RenameTopic, request: Request) -> dict[str, Any]:
+        """Give a topic branch a new title: its chip, its labels and the router use it."""
+        svc = await _r._async_service(request)  # noqa: SLF001
+        try:
+            return await asyncio.to_thread(topics.rename_topic, svc, _topic(topic_id), body.title)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    async def list_exchanges(request: Request, session_id: str | None = None) -> dict[str, Any]:
+        """Every message the person wrote in the main conversation and its branches.
+
+        Each with its id (what reclassify takes), the topic it stands under now
+        ("" = the main conversation) and whether it is done, running or waiting.
+        """
+        svc = await _r._async_service(request)  # noqa: SLF001
+        main = await _main_id(svc, session_id)
+        if not main:
+            return {"session_id": "", "topics": {}, "exchanges": []}
+        return await asyncio.to_thread(topics.list_exchanges, svc, main)
 
     async def answer_question(
         question_id: str, body: AnswerQuestion, request: Request
@@ -247,6 +285,14 @@ def apply_routes(module: ModuleType) -> None:
         methods=["GET"],
         operation_id="kael_topics_list",
         summary="List the topic branches",
+    )
+    # Before ``/kael/topics/{topic_id}``, which would take "exchanges" for a topic id.
+    router.add_api_route(
+        "/kael/topics/exchanges",
+        list_exchanges,
+        methods=["GET"],
+        operation_id="kael_topic_exchanges",
+        summary="List the person's messages with their topic and id (for reclassifying)",
     )
     router.add_api_route(
         "/kael/topics/{topic_id}",
@@ -271,11 +317,32 @@ def apply_routes(module: ModuleType) -> None:
         summary="Archive a topic branch (hide it; nothing is deleted or stopped)",
     )
     router.add_api_route(
+        "/kael/topics/{topic_id}/rename",
+        rename_topic,
+        methods=["POST"],
+        operation_id="kael_topic_rename",
+        summary="Rename a topic branch",
+    )
+    router.add_api_route(
         "/kael/topics/messages/{message_id}/move",
         move_message,
         methods=["POST"],
         operation_id="kael_topic_move",
         summary="Move a routed message to another topic branch",
+    )
+    router.add_api_route(
+        "/kael/topics/messages/{message_id}/reclassify",
+        move_message,
+        methods=["POST"],
+        operation_id="kael_topic_reclassify",
+        summary="Put a message under another topic without running it again",
+        description=(
+            "message_id: a routed message's id, or the first turn id of a message "
+            "written straight into a chat (GET /kael/topics/exchanges lists them). "
+            "Body: topic_id, or title for a new topic. An answered message is "
+            "placed without running again; one still waiting or running in a "
+            "branch runs again there (reran)."
+        ),
     )
     router.add_api_route(
         "/kael/topics/questions/{question_id}/answer",
