@@ -471,6 +471,26 @@ def _display(text: str, attachments: list[dict[str, Any]] | None) -> str:
     return text.strip() or ", ".join(str(item.get("name", "")) for item in attachments or [])
 
 
+def sync_topic_model(svc: Any, session: Any) -> Any:
+    """Use the main chat's current model while keeping the topic's own history."""
+    topic = get_store().topic_of_session(session.session_id)
+    if topic is None:
+        return session
+    parent = svc.store.get_session(topic.parent_session)
+    if parent is None:
+        return session
+    fields = {
+        key: getattr(parent, key)
+        for key in ("provider", "model", "effort", "speed", "account_id", "runtime")
+        if getattr(parent, key) != getattr(session, key)
+    }
+    if not fields:
+        return session
+    if fields.keys() & {"provider", "model", "account_id", "runtime"}:
+        fields["vendor_session"] = ""
+    return svc.store.update_session(session.session_id, **fields) or session
+
+
 async def open_topic(svc: Any, parent_id: str, title: str) -> Topic:
     """A new branch of ``parent_id``: its chat session on the conversation's seat."""
     from dodaios.agent_chat import side_threads

@@ -32,5 +32,6 @@ PATCHES: dict[str, Callable[[ModuleType], None]] = {
     "dodaios.ui.web.missions_routes": _missions_routes,
     "dodaios.ui.web.agentic_ide_routes": remote_files.apply,
     "dodaios.agent_chat.side_threads": topics.apply_notes,
+    "dodaios.agent_chat.service_parts.send": topics.apply_model_selection,
     "dodaios.ui.web.agent_chat_routes.threads": topics.apply_routes,
 }

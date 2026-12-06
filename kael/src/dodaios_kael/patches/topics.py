@@ -1,6 +1,6 @@
 """Topic branches: route the main conversation's messages, and tell its turns about them.
 
-Two patches, no upstream file touched (the logic is in ``dodaios_kael.topics``):
+Kael patches, with no upstream files changed:
 
 * ``dodaios.ui.web.agent_chat_routes.threads`` (before the app includes its
   router): ``POST /sessions/{id}/messages`` of the main conversation first
@@ -33,6 +33,25 @@ from typing import Any, Literal
 log = logging.getLogger("dodaios_kael")
 
 MESSAGES_PATH = "/sessions/{session_id}/messages"
+
+
+def apply_model_selection(module: ModuleType) -> None:
+    """Apply the main conversation's model choice when a topic starts a turn."""
+    send_mixin = module.SendMixin
+    shipped_pick = send_mixin._send_pick_seat
+
+    async def pick_seat(svc: Any, state: Any) -> None:
+        if (
+            state.session.surface == "jarvis"
+            and state.session_id not in svc._preparing
+            and not svc.is_running(state.session_id)
+        ):
+            from dodaios_kael.topics.service import sync_topic_model
+
+            state.session = sync_topic_model(svc, state.session)
+        await shipped_pick(svc, state)
+
+    send_mixin._send_pick_seat = pick_seat
 
 
 def apply_notes(module: ModuleType) -> None:
