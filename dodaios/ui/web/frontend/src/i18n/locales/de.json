@@ -12602,6 +12602,17 @@
       "ask_failed": "Die Antwort konnte nicht gesendet werden.",
       "archive": "{title} archivieren",
       "archive_hint": "Thema archivieren: der Chip verschwindet, die Nachrichten bleiben im Gespräch"
+    },
+    "clear": {
+      "menu": "Alles leeren",
+      "menu_hint": "Die ganze Unterhaltung leeren: Nachrichten, Themen und Fragen",
+      "title": "Die ganze Unterhaltung leeren?",
+      "body": "Alle Nachrichten, Themen und Fragen verschwinden aus diesem Chat, jedes Thema wird archiviert und der Assistent fängt frisch an. Nichts wird gelöscht: Die Chats bleiben im Archiv.",
+      "running_one": "{count} Thema läuft noch: Seine Arbeit geht weiter.",
+      "running_other": "{count} Themen laufen noch: Ihre Arbeit geht weiter.",
+      "confirm": "Alles leeren",
+      "cancel": "Abbrechen",
+      "failed": "Die Unterhaltung konnte nicht geleert werden."
     }
   }
 }

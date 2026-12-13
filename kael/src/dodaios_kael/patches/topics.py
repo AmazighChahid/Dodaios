@@ -14,7 +14,9 @@ Kael patches, with no upstream files changed:
   hides a branch, ``POST /kael/topics/{id}/rename`` retitles it, and
   ``POST /kael/topics/messages/{id}/reclassify`` puts an answered message under
   another topic without running it again (``GET /kael/topics/exchanges`` lists
-  the messages and their ids). The routes the topic cards and
+  the messages and their ids). ``POST /kael/topics/clear`` clears the whole
+  conversation: nothing from before shows, is routed to or is told (nothing
+  deleted, nothing stopped). The routes the topic cards and
   the main conversation use are added under ``/api/agent-chat/kael/topics``.
 * ``dodaios.agent_chat.side_threads``: ``context_note`` also tells a branch's
   turn that it is a branch (with the main conversation's brief on its first
@@ -284,6 +286,26 @@ def apply_routes(module: ModuleType) -> None:
             return {"session_id": "", "topics": {}, "exchanges": []}
         return await asyncio.to_thread(topics.list_exchanges, svc, main)
 
+    async def clear_conversation(request: Request) -> dict[str, Any]:
+        """Clear the main conversation: no message, topic or question shows any more.
+
+        The model starts fresh, every topic is archived, a message waiting on a
+        question is dropped unsent. Nothing is deleted (every chat stays in the
+        archive) and nothing is stopped (``running``: topics still working).
+        """
+        svc = await _r._async_service(request)  # noqa: SLF001
+        main = await _main_id(svc, None)
+        if not main:
+            raise HTTPException(status_code=409, detail="The conversation is not ready yet")
+        try:
+            return await asyncio.to_thread(topics.clear_conversation, svc, main)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail="conversation not found") from exc
+        except topics.NotReady as exc:
+            raise HTTPException(
+                status_code=409, detail="The conversation is not ready yet"
+            ) from exc
+
     async def answer_question(
         question_id: str, body: AnswerQuestion, request: Request
     ) -> dict[str, Any]:
@@ -304,6 +326,13 @@ def apply_routes(module: ModuleType) -> None:
         methods=["GET"],
         operation_id="kael_topics_list",
         summary="List the topic branches",
+    )
+    router.add_api_route(
+        "/kael/topics/clear",
+        clear_conversation,
+        methods=["POST"],
+        operation_id="kael_topics_clear",
+        summary="Clear the whole conversation (nothing deleted, nothing stopped)",
     )
     # Before ``/kael/topics/{topic_id}``, which would take "exchanges" for a topic id.
     router.add_api_route(

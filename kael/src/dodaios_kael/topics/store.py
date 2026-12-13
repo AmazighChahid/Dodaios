@@ -10,6 +10,9 @@ exchange stays (``placed_*``: a session and a range of its events), so the
 thread and the router read it under its new topic. ``topic_questions``: a
 message the router was unsure about ("topic X or a new subject?"), kept whole
 until the person answers or it takes its default, so it is never lost.
+``topic_clears``: when the person last cleared a conversation (every message
+out of view, every branch archived, the model started fresh); the thread and
+the digest leave out what came before. Nothing is deleted.
 """
 
 from __future__ import annotations
@@ -63,6 +66,10 @@ CREATE TABLE IF NOT EXISTS topic_questions (
 );
 CREATE INDEX IF NOT EXISTS idx_topic_questions_parent
     ON topic_questions(parent_session, state, created_ms);
+CREATE TABLE IF NOT EXISTS topic_clears (
+    parent_session TEXT PRIMARY KEY,
+    cleared_ms     INTEGER NOT NULL
+);
 """
 
 _TOPICS_ALL = "SELECT * FROM topics WHERE parent_session = ? ORDER BY updated_ms DESC, rowid DESC"
@@ -82,8 +89,9 @@ _MESSAGE_COLUMNS = (
     "placed_session, placed_from, placed_to"
 )
 
-#: States of a question: waiting for the person, being routed, routed.
-PENDING, CLAIMED, ANSWERED = "pending", "claimed", "answered"
+#: States of a question: waiting for the person, being routed, routed, and
+#: dropped unsent when the person cleared the conversation.
+PENDING, CLAIMED, ANSWERED, DROPPED = "pending", "claimed", "answered", "dropped"
 
 
 def now_ms() -> int:
@@ -256,6 +264,42 @@ class TopicStore:
             )
             self._conn.commit()
         return cur.rowcount > 0
+
+    def archive_all(self, parent_session: str) -> list[str]:
+        """Archive every shown branch of one conversation; the ids archived now."""
+        stamp = now_ms()
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT topic_id FROM topics WHERE parent_session = ? AND archived_ms = 0",
+                (parent_session,),
+            ).fetchall()
+            self._conn.execute(
+                "UPDATE topics SET archived_ms = ? WHERE parent_session = ? AND archived_ms = 0",
+                (stamp, parent_session),
+            )
+            self._conn.commit()
+        return [row["topic_id"] for row in rows]
+
+    def mark_cleared(self, parent_session: str) -> int:
+        """The person cleared the conversation now; when, in ms."""
+        stamp = now_ms()
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO topic_clears (parent_session, cleared_ms) VALUES (?, ?) "
+                "ON CONFLICT(parent_session) DO UPDATE SET cleared_ms = excluded.cleared_ms",
+                (parent_session, stamp),
+            )
+            self._conn.commit()
+        return stamp
+
+    def cleared_ms(self, parent_session: str) -> int:
+        """When the person last cleared the conversation; 0 when never."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT cleared_ms FROM topic_clears WHERE parent_session = ?",
+                (parent_session,),
+            ).fetchone()
+        return int(row["cleared_ms"]) if row else 0
 
     def forget_brief(self, topic_id: str) -> None:
         """The branch's first turn has read its brief; later turns go without it."""
@@ -469,6 +513,16 @@ class TopicStore:
 
     def finish_question(self, question_id: str) -> None:
         self._set_state(question_id, CLAIMED, ANSWERED)
+
+    def drop_questions(self, parent_session: str) -> int:
+        """The conversation was cleared: its pending questions are never sent. How many."""
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE topic_questions SET state = ? WHERE parent_session = ? AND state = ?",
+                (DROPPED, parent_session, PENDING),
+            )
+            self._conn.commit()
+        return cur.rowcount
 
     def _set_state(self, question_id: str, before: str, after: str) -> bool:
         with self._lock:

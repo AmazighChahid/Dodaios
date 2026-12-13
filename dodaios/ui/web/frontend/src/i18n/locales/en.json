@@ -12602,6 +12602,17 @@
       "ask_failed": "The answer could not be sent.",
       "archive": "Archive {title}",
       "archive_hint": "Archive this topic: its chip goes, its messages stay in the conversation"
+    },
+    "clear": {
+      "menu": "Clear all",
+      "menu_hint": "Clear the whole conversation: messages, topics and questions",
+      "title": "Clear the whole conversation?",
+      "body": "Every message, topic and question leaves this chat, every topic is archived and the assistant starts fresh. Nothing is deleted: the chats stay in the archive.",
+      "running_one": "{count} topic is still running: its work goes on.",
+      "running_other": "{count} topics are still running: their work goes on.",
+      "confirm": "Clear all",
+      "cancel": "Cancel",
+      "failed": "The conversation could not be cleared."
     }
   }
 }

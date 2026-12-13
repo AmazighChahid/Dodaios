@@ -37,6 +37,14 @@ that range of events under its new topic. The merged thread draws it in the new
 topic's colour, and every reader of a topic (its card, the digest, the router)
 reads it there (:func:`topic_events`). A message still waiting or running moves
 as before (:func:`move_message`): it runs again in its new branch.
+
+The person can clear the whole conversation (:func:`clear_conversation`): the
+model starts fresh (no earlier exchange in the next turn), every branch is
+archived, a message still waiting on a question is dropped unsent, and the
+thread shows nothing from before (``cleared_ms`` in :func:`overview`); the
+digest leaves out every branch opened before the clear. Nothing is deleted and
+nothing is stopped: every chat session stays in the archive, and a branch still
+working finishes its work.
 """
 
 from __future__ import annotations
@@ -225,8 +233,10 @@ def overview(svc: Any, parent_id: str) -> dict[str, Any]:
     # message under the question's id: its card turns into the message's label.
     # ``placements``: exchanges drawn under another topic than the session they
     # ran in (the thread colours them by this; ``to_seq`` 0 = still open).
+    # ``cleared_ms``: the thread shows nothing from before it, and no branch opened before it.
     return {
         "session_id": parent_id,
+        "cleared_ms": store.cleared_ms(parent_id),
         "topics": cards,
         "messages": messages,
         "placements": [
@@ -414,15 +424,22 @@ def topic_events(
 
 def main_note(svc: Any, session_id: str) -> str:
     """The digest of every branch, for a turn of the main conversation; ``""`` with none."""
-    topics = get_store().topics(session_id)
+    store = get_store()
+    topics = store.topics(session_id)
     placed = placements(svc, session_id)
+    # A branch opened before the person cleared the conversation is left out,
+    # even while it still works: the conversation starts over.
+    cleared = store.cleared_ms(session_id)
     # An archived branch is left out, unless it still works (it is only hidden).
     topics = [
         topic
         for topic in topics
-        if not topic.archived
-        or bool(svc.is_running(topic.session_id))
-        or _waiting_queue(svc, topic.session_id)
+        if topic.created_ms > cleared
+        and (
+            not topic.archived
+            or bool(svc.is_running(topic.session_id))
+            or _waiting_queue(svc, topic.session_id)
+        )
     ][:_DIGEST_TOPICS]
     if not topics:
         return ""
@@ -883,6 +900,55 @@ def archive_topic(svc: Any, topic: Topic) -> dict[str, Any]:
     archived = store.topic(topic.topic_id) or topic
     log.info("kael topics: topic %s archived", topic.topic_id)
     return card(svc, archived)
+
+
+class NotReady(Exception):
+    """The conversation has no archive yet: its model cannot start fresh."""
+
+
+def clear_conversation(svc: Any, parent_id: str) -> dict[str, Any]:
+    """Clear the whole conversation: nothing from before shows, is routed to or is told.
+
+    The model starts fresh (the lead's ``fresh_start``: its next turn carries
+    no earlier exchange), every branch is archived (the router sends it
+    nothing new), a message waiting on a question is dropped unsent, and the
+    clear is recorded: the thread hides what came before, the digest leaves out
+    every branch opened before. Nothing is deleted, nothing is stopped: a
+    branch still working finishes (``running``: their titles). Blocking
+    (SQLite). Raises :class:`LookupError` when ``parent_id`` is not the main
+    conversation, :class:`NotReady` when its model cannot start fresh yet.
+    """
+    from dodaios.agent_chat.lead import fresh_start
+
+    if not is_main(svc, parent_id):
+        raise LookupError("conversation")
+    store = get_store()
+    # First the model: when it cannot start fresh, nothing else changes.
+    if fresh_start(svc) is None:
+        raise NotReady(parent_id)
+    running = [
+        topic.title
+        for topic in store.topics(parent_id)
+        if bool(svc.is_running(topic.session_id)) or _waiting_queue(svc, topic.session_id)
+    ]
+    dropped = store.drop_questions(parent_id)
+    archived = store.archive_all(parent_id)
+    cleared_ms = store.mark_cleared(parent_id)
+    log.info(
+        "kael topics: conversation %s cleared (%d topics archived, %d still running, "
+        "%d questions dropped)",
+        parent_id,
+        len(archived),
+        len(running),
+        dropped,
+    )
+    return {
+        "session_id": parent_id,
+        "cleared_ms": cleared_ms,
+        "archived": len(archived),
+        "running": running,
+        "dropped": dropped,
+    }
 
 
 # ------------------------------------------------------------ reclassifying

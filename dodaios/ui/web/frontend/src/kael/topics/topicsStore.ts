@@ -64,9 +64,44 @@ export interface TopicsOverview {
   messages: Record<string, RoutedMessage>;
   /** Absent from a backend older than reclassifying. */
   placements?: Placement[];
+  /**
+   * When the person last cleared the conversation (server clock, ms; 0 or
+   * absent: never). The thread shows nothing from before it, and no topic
+   * opened before it.
+   */
+  cleared_ms?: number;
 }
 
-const EMPTY: TopicsOverview = { session_id: "", topics: [], messages: {}, placements: [] };
+const EMPTY: TopicsOverview = { session_id: "", topics: [], messages: {}, placements: [], cleared_ms: 0 };
+
+/** The topics the thread still shows: the ones opened after the last clear. */
+export function topicsSinceClear(overview: TopicsOverview): TopicCard[] {
+  const cleared = overview.cleared_ms ?? 0;
+  return cleared ? overview.topics.filter((topic) => topic.created_ms > cleared) : overview.topics;
+}
+
+/** What `POST .../kael/topics/clear` answers. */
+export interface ClearResult {
+  cleared_ms: number;
+  archived: number;
+  /** Titles of the topics still working: their work goes on. */
+  running: string[];
+  /** Messages that waited on a topic question, dropped unsent. */
+  dropped: number;
+}
+
+/**
+ * Clear the whole main conversation on the server: the model starts fresh,
+ * every topic is archived, a message waiting on a question is dropped.
+ * Nothing is deleted or stopped. `null` when the backend has no such route
+ * (Kael's patches off): the caller falls back to the shipped fresh start.
+ */
+export async function clearConversation(): Promise<ClearResult | null> {
+  const res = await fetch("/api/agent-chat/kael/topics/clear", { method: "POST" });
+  if (res.status === 404 || res.status === 405) return null;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
 
 export async function fetchTopics(): Promise<TopicsOverview> {
   const res = await fetch("/api/agent-chat/kael/topics");
@@ -112,6 +147,38 @@ interface TopicsStore {
 
 let inflight: Promise<void> | null = null;
 
+/**
+ * The main conversation and its last clear, kept on this device: a page that
+ * opens hides what came before the clear at once, not after the first read.
+ */
+const CLEARED_KEY = "kael.topics.cleared.v1";
+
+function rememberedClear(): TopicsOverview {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(CLEARED_KEY) ?? "null");
+    if (raw && typeof raw === "object" && "session_id" in raw && "cleared_ms" in raw) {
+      const { session_id: sessionId, cleared_ms: clearedMs } = raw as { session_id: unknown; cleared_ms: unknown };
+      if (typeof sessionId === "string" && typeof clearedMs === "number" && clearedMs > 0) {
+        return { ...EMPTY, session_id: sessionId, cleared_ms: clearedMs };
+      }
+    }
+  } catch (err) {
+    // A corrupt or unavailable preference: the first read brings the clear.
+    console.info("The last clear could not be read on this device.", err);
+  }
+  return EMPTY;
+}
+
+function rememberClear(overview: TopicsOverview): void {
+  try {
+    if (overview.cleared_ms) localStorage.setItem(CLEARED_KEY, JSON.stringify({ session_id: overview.session_id, cleared_ms: overview.cleared_ms }));
+    else localStorage.removeItem(CLEARED_KEY);
+  } catch (err) {
+    // The server keeps the clear; this device only hides it a moment later.
+    console.info("The last clear could not be kept on this device.", err);
+  }
+}
+
 /** Archived here, not yet confirmed by a read: a poll that was already on its way keeps them hidden. */
 const archiving = new Set<string>();
 
@@ -121,14 +188,16 @@ function withArchived(overview: TopicsOverview): TopicsOverview {
 }
 
 export const useTopicsStore = create<TopicsStore>((set, get) => ({
-  overview: EMPTY,
+  overview: rememberedClear(),
   loading: false,
   refresh: () => {
     // One read at a time; a second caller shares it.
     inflight ??= (async () => {
       set({ loading: true });
       try {
-        set({ overview: withArchived(await fetchTopics()) });
+        const overview = withArchived(await fetchTopics());
+        rememberClear(overview);
+        set({ overview });
       } catch (err) {
         // The cards keep what they showed; the next poll tries again.
         console.info("Topic branches could not be read.", err);

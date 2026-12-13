@@ -12602,6 +12602,17 @@
       "ask_failed": "No se pudo enviar la respuesta.",
       "archive": "Archivar {title}",
       "archive_hint": "Archivar este tema: su etiqueta desaparece, sus mensajes siguen en la conversación"
+    },
+    "clear": {
+      "menu": "Vaciar todo",
+      "menu_hint": "Vaciar toda la conversación: mensajes, temas y preguntas",
+      "title": "¿Vaciar toda la conversación?",
+      "body": "Todos los mensajes, temas y preguntas salen de este chat, cada tema se archiva y el asistente empieza de cero. No se borra nada: los chats siguen en el archivo.",
+      "running_one": "{count} tema sigue en marcha: su trabajo continúa.",
+      "running_other": "{count} temas siguen en marcha: su trabajo continúa.",
+      "confirm": "Vaciar todo",
+      "cancel": "Cancelar",
+      "failed": "No se pudo vaciar la conversación."
     }
   }
 }

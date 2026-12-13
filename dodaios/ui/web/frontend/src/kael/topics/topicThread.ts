@@ -9,7 +9,9 @@
  * selected, what the composer sends goes straight into that topic's session.
  * A message the person put under another topic without running it again
  * (`placements`) is drawn there, with the turns that answered it, though they
- * stay in the session where they ran (`placeItems`).
+ * stay in the session where they ran (`placeItems`). Once the person cleared
+ * the conversation (`cleared_ms`), nothing from before stands in it: neither
+ * the main conversation's items nor any topic opened before the clear.
  *
  * Hooks: `useTopicThread` and `useTopicDecide` in components/home/ChatStage.tsx,
  * `topicEdge` in components/agentchat/AgentTimeline.tsx (kael/HOOKS.md).
@@ -22,7 +24,7 @@ import { withOutbox } from "@/components/agentchat/outbox";
 import { withoutAnsweredResults } from "@/components/agentchat/agentResults";
 import { withoutBackgroundNotices } from "@/components/agentchat/backgroundNotices";
 import type { NoticeItem, TimelineItem } from "@/components/agentchat/reduce";
-import { TOPIC_MESSAGE_NOTICE, TOPIC_MOVED_NOTICE, TOPIC_QUESTION_NOTICE, useTopicsStore, type Placement, type TopicCard, type TopicsOverview } from "./topicsStore";
+import { TOPIC_MESSAGE_NOTICE, TOPIC_MOVED_NOTICE, TOPIC_QUESTION_NOTICE, topicsSinceClear, useTopicsStore, type Placement, type TopicCard, type TopicsOverview } from "./topicsStore";
 
 // ------------------------------------------------------------------ colours
 
@@ -202,6 +204,11 @@ function userText(item: TimelineItem): string {
   return item.text.trim() || item.attachments.map((file) => file.name).join(", ");
 }
 
+/** The items after the last clear (`cleared` 0: every item). */
+export function sinceClear(items: TimelineItem[], cleared: number): TimelineItem[] {
+  return cleared ? items.filter((item) => itemTime(item) > cleared) : items;
+}
+
 /** How many answers a branch has given: a new one is a new reply. */
 function replies(items: readonly TimelineItem[]): number {
   let count = 0;
@@ -361,19 +368,24 @@ let seenPlacements = "";
  * (an agent's, an archived one), or a conversation with no topics, is
  * returned as it is.
  */
-export function useTopicThread(items: TimelineItem[], activeSessionId: string | null): TimelineItem[] {
+export function useTopicThread(shippedItems: TimelineItem[], activeSessionId: string | null): TimelineItem[] {
   const overview = useTopicsStore((s) => s.overview);
   const filter = useTopicThreadStore((s) => s.filter);
-  const merging = Boolean(activeSessionId) && activeSessionId === overview.session_id && overview.topics.length > 0;
+  const onMain = Boolean(activeSessionId) && activeSessionId === overview.session_id;
+  // A cleared conversation shows nothing from before the clear, topics or not.
+  const cleared = onMain ? overview.cleared_ms ?? 0 : 0;
+  const items = useMemo(() => sinceClear(shippedItems, cleared), [shippedItems, cleared]);
+  const shownTopics = useMemo(() => topicsSinceClear(overview), [overview]);
+  const merging = onMain && shownTopics.length > 0;
   const [version, bump] = useReducer((n: number) => n + 1, 0);
-  const topicsKey = merging ? overview.topics.map((t) => `${t.session_id}:${t.state}:${t.updated_ms}`).join(" ") : "";
+  const topicsKey = merging ? shownTopics.map((t) => `${t.session_id}:${t.state}:${t.updated_ms}`).join(" ") : "";
 
   // The branches' sessions, read live while they work, once otherwise.
   useEffect(() => {
     if (!merging) return;
     const now = Date.now();
     live.clear();
-    const stops = overview.topics.map((topic) => {
+    const stops = shownTopics.map((topic) => {
       const sessionId = topic.session_id;
       if (isLive(topic, now)) live.add(sessionId);
       // A quiet branch already read stays as it is, without a socket.
@@ -434,12 +446,13 @@ export function useTopicThread(items: TimelineItem[], activeSessionId: string | 
     const lists: TimelineItem[][] = [];
     const byTopic = new Map<string, TimelineItem[]>();
     const read: string[] = [];
-    for (const topic of overview.topics) {
+    for (const topic of shownTopics) {
       const entry = branches.get(topic.session_id);
       if (!entry) continue;
       read.push(topic.topic_id);
       const list: TimelineItem[] = [];
       for (const { item, topic: owner } of branchItems(topic, entry.store, shown.get(topic.session_id), placements, overview, shownInBranch)) {
+        if (cleared && itemTime(item) <= cleared) continue;
         const counted = byTopic.get(owner) ?? [];
         counted.push(item);
         byTopic.set(owner, counted);
@@ -455,7 +468,7 @@ export function useTopicThread(items: TimelineItem[], activeSessionId: string | 
     const placed = placements.map((span) => `${span.message_id}:${span.topic_id}`).join(" ");
     marks = next;
     return { items: lists.length ? mergeByTime([main, ...lists]) : main, activity, placed };
-  }, [items, merging, overview, filter, version]);
+  }, [items, merging, overview, shownTopics, cleared, filter, version]);
 
   // A reply that lands in a topic not on screen puts a dot on its chip.
   useEffect(() => {

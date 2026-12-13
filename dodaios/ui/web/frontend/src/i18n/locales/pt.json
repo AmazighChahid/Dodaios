@@ -12602,6 +12602,17 @@
       "ask_failed": "Não foi possível enviar a resposta.",
       "archive": "Arquivar {title}",
       "archive_hint": "Arquivar este tópico: a etiqueta some, as mensagens ficam na conversa"
+    },
+    "clear": {
+      "menu": "Limpar tudo",
+      "menu_hint": "Limpar a conversa inteira: mensagens, tópicos e perguntas",
+      "title": "Limpar a conversa inteira?",
+      "body": "Todas as mensagens, tópicos e perguntas saem deste chat, cada tópico é arquivado e o assistente recomeça do zero. Nada é apagado: os chats continuam no arquivo.",
+      "running_one": "{count} tópico ainda está em andamento: o trabalho continua.",
+      "running_other": "{count} tópicos ainda estão em andamento: o trabalho continua.",
+      "confirm": "Limpar tudo",
+      "cancel": "Cancelar",
+      "failed": "Não foi possível limpar a conversa."
     }
   }
 }

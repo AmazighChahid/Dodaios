@@ -1,9 +1,11 @@
 import { useEffect } from "react";
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft, Eraser, X } from "lucide-react";
 import { fill, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { KAEL_CHAT_COLUMN } from "@/kael/layout/chatColumn";
+import { freshStartLead } from "@/lib/agentChatApi";
 import { useAgentChatStore } from "@/store/agentChat";
+import { clearKaelConversation } from "./ClearConversation";
 import { branchOf, useTopicsStore, type TopicCard, type TopicState } from "./topicsStore";
 import { toggleTopicFilter, useTopicColours, useTopicThreadStore } from "./topicThread";
 
@@ -73,7 +75,7 @@ export function TopicsBar({ enabled }: { enabled: boolean }) {
   const branch = branchOf(overview, activeId);
   if (branch) return <BranchHeader branch={branch} mainId={overview.session_id} />;
   if (activeId !== overview.session_id) return null;
-  // An archived topic has no chip; its messages stay in the thread.
+  // An archived topic has no chip; its messages stay in the thread (until a clear).
   const shown = overview.topics.filter((topic) => !topic.archived);
   return shown.length ? <TopicChips topics={shown} /> : null;
 }
@@ -85,6 +87,8 @@ export function TopicsBar({ enabled }: { enabled: boolean }) {
  * on a chip: a reply landed in that topic while it was not shown. The cross on
  * a chip (on hover or keyboard focus, and always on the selected chip, so a
  * touch screen reaches it) archives the topic: the chip goes, on every device.
+ * The eraser at the end clears the whole conversation, once confirmed
+ * (`ClearConversation.tsx`, the same as `/clear`).
  */
 export function TopicChips({ topics }: { topics: TopicCard[] }) {
   const t = useT();
@@ -167,6 +171,17 @@ export function TopicChips({ topics }: { topics: TopicCard[] }) {
             </span>
           );
         })}
+        <button
+          type="button"
+          onClick={() => void clearKaelConversation(freshStartLead)}
+          aria-label={t("kael.clear.menu")}
+          title={t("kael.clear.menu_hint")}
+          data-testid="kael-clear-all"
+          className={cn(CHIP, CHIP_OFF, "ml-auto px-2.5")}
+        >
+          <Eraser aria-hidden className="h-3.5 w-3.5" />
+          <span className="max-sm:sr-only">{t("kael.clear.menu")}</span>
+        </button>
       </div>
       {selected && (
         <p data-testid="kael-topic-target" className="flex items-center gap-1.5 pb-1 text-xs text-muted-foreground">

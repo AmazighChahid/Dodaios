@@ -10,6 +10,7 @@ import { useAgentChat, useAgentChatApi } from "./AgentChatStoreContext";
 import { runningTurn, sideThreadOf, type Timeline } from "./reduce";
 import { restoreTranscriptView, useTranscriptView } from "../society/chat/useTranscriptView";
 import { AgentRoutinesList } from "../society/card/AgentRoutinesList";
+import { clearKaelConversation } from "@/kael/topics/ClearConversation"; // kael-hook: clear-all
 
 interface Options { value: string; setValue: (value: string) => void; onModel: () => void; onClear?: () => void; agentId?: string; attachments?: ChatAttachment[]; attachmentsBusy?: boolean; onAttachmentsSent?: () => void }
 const LOCAL = new Set<ChatCommandName>(["help", "clear", "history", "model", "routines"]);
@@ -138,7 +139,7 @@ export function useChatCommands({ value, setValue, onModel, onClear, agentId = "
         case "clear":
           // The assistant's one conversation never hides its past: /clear
           // starts the model fresh and leaves a line in the thread.
-          if (surface === "jarvis" && !onClear) await freshStartLead();
+          if (surface === "jarvis" && !onClear) await clearKaelConversation(freshStartLead); // kael-hook: clear-all
           else (onClear ?? view.clear)();
           setPanel(null); break;
         case "history": restoreTranscriptView(sid); break;
