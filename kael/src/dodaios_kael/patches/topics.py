@@ -177,8 +177,10 @@ def apply_routes(module: ModuleType) -> None:
         text: str = Field(min_length=1, max_length=20_000)
 
     class AnswerQuestion(BaseModel):
-        #: ``topic``: the topic the question named; ``new``: a new topic.
+        #: ``topic``: the topic the question named, or ``topic_id``; ``new``: a new topic.
         choice: Literal["topic", "new"]
+        #: Another open topic of the conversation the person picked (only with ``topic``).
+        topic_id: str = Field(default="", max_length=64)
 
     class MoveMessage(BaseModel):
         #: The branch to move it to; empty opens a new branch.
@@ -309,12 +311,20 @@ def apply_routes(module: ModuleType) -> None:
     async def answer_question(
         question_id: str, body: AnswerQuestion, request: Request
     ) -> dict[str, Any]:
-        """Answer "topic X or a new subject?": the held message goes where the person said."""
+        """Answer "topic X or a new subject?": the held message goes where the person said.
+
+        With ``topic_id``, it goes to that open topic instead of the one named.
+        """
         svc = await _r._async_service(request)  # noqa: SLF001
         try:
-            return await topics.answer_question(svc, question_id, new=body.choice == "new")
+            return await topics.answer_question(
+                svc,
+                question_id,
+                new=body.choice == "new",
+                topic_id=body.topic_id.strip() if body.choice == "topic" else "",
+            )
         except LookupError as exc:
-            raise HTTPException(status_code=404, detail="question not found") from exc
+            raise HTTPException(status_code=404, detail=f"{exc.args[0]} not found") from exc
         except topics.QuestionSettled as exc:
             raise HTTPException(status_code=409, detail="already answered") from exc
         except (NoSuchSession, QueueFull, SessionBusy, PermissionError, ValueError) as exc:

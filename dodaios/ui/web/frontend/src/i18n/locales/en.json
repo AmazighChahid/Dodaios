@@ -12598,6 +12598,7 @@
       "sending_to": "Your messages go to “{title}”",
       "ask_question": "Is this about “{title}” or a new subject?",
       "ask_new": "New subject",
+      "ask_other": "Or another topic:",
       "ask_default": "Without an answer, it goes to “{title}” in {minutes} min.",
       "ask_failed": "The answer could not be sent.",
       "archive": "Archive {title}",

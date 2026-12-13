@@ -74,6 +74,15 @@ export interface TopicsOverview {
 
 const EMPTY: TopicsOverview = { session_id: "", topics: [], messages: {}, placements: [], cleared_ms: 0 };
 
+/**
+ * The open topics a message can go to besides `topicId`: every topic not
+ * archived, most recently active first. The question card ("topic X or a new
+ * subject?") and the move menu of a routed message offer the same list.
+ */
+export function openTopicsExcept(overview: TopicsOverview, topicId: string): TopicCard[] {
+  return overview.topics.filter((card) => card.topic_id !== topicId && !card.archived);
+}
+
 /** The topics the thread still shows: the ones opened after the last clear. */
 export function topicsSinceClear(overview: TopicsOverview): TopicCard[] {
   const cleared = overview.cleared_ms ?? 0;
@@ -126,12 +135,16 @@ export async function archiveTopic(topicId: string): Promise<void> {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 }
 
-/** The person's answer to a topic question; a 409 (already answered or sent by default) is no failure. */
-export async function answerTopicQuestion(questionId: string, choice: "topic" | "new"): Promise<void> {
+/**
+ * The person's answer to a topic question: the topic it named, another open
+ * topic (`topicId`), or a new one. A 409 (already answered or sent by
+ * default) is no failure.
+ */
+export async function answerTopicQuestion(questionId: string, choice: "topic" | "new", topicId = ""): Promise<void> {
   const res = await fetch(`/api/agent-chat/kael/topics/questions/${encodeURIComponent(questionId)}/answer`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ choice }),
+    body: JSON.stringify(choice === "topic" && topicId ? { choice, topic_id: topicId } : { choice }),
   });
   if (!res.ok && res.status !== 409) throw new Error(`HTTP ${res.status}`);
 }

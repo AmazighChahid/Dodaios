@@ -10,6 +10,7 @@ import { toggleTopicFilter, useTopicColours, useTopicThreadStore } from "./topic
 import {
   answerTopicQuestion,
   moveTopicMessage,
+  openTopicsExcept,
   TOPIC_MESSAGE_NOTICE,
   TOPIC_MOVED_NOTICE,
   TOPIC_MOVED_OUT_NOTICE,
@@ -39,7 +40,8 @@ function str(value: unknown): string {
  * right click on the bubble, moves it); a message moved out of a topic is one
  * line saying where it went. The "moved" record only updates the label. A
  * question ("topic X or a new subject?") is the bubble with two one-tap
- * answers, and becomes a routed message once answered.
+ * answers, then every other open topic to pick instead (the same list as the
+ * move menu), and becomes a routed message once answered.
  */
 export function TopicNotice({ item }: { item: NoticeItem }) {
   if (item.kind === TOPIC_MESSAGE_NOTICE) return <RoutedMessage item={item} />;
@@ -69,19 +71,22 @@ function TopicQuestion({ item }: { item: NoticeItem }) {
   // The person's bubble in the timeline's look, the same as their other messages.
   const ownBubble = useOwnBubble(OWN_BUBBLE);
   const questionId = str(item.data.question_id);
-  const answered = useTopicsStore((s) => Boolean(s.overview.messages[questionId]));
+  const overview = useTopicsStore((s) => s.overview);
   const refresh = useTopicsStore((s) => s.refresh);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  if (answered) return <RoutedMessage item={item} />;
+  if (overview.messages[questionId]) return <RoutedMessage item={item} />;
 
   const title = str(item.data.title);
+  const suggested = str(item.data.topic_id);
+  // Every other open topic, after the suggested one and "new subject".
+  const others = openTopicsExcept(overview, suggested);
   const waitS = typeof item.data.wait_s === "number" ? item.data.wait_s : 600;
-  const answer = async (choice: "topic" | "new") => {
+  const answer = async (choice: "topic" | "new", topicId = "") => {
     setBusy(true);
     setFailed(false);
     try {
-      await answerTopicQuestion(questionId, choice);
+      await answerTopicQuestion(questionId, choice, topicId);
       await refresh();
     } catch {
       setFailed(true);
@@ -105,7 +110,7 @@ function TopicQuestion({ item }: { item: NoticeItem }) {
         <div className="flex flex-wrap gap-1.5">
           <button type="button" disabled={busy} onClick={() => void answer("topic")} data-testid="kael-topic-answer-topic"
             className={cn(choice, "inline-flex items-center gap-1.5")}>
-            <MoveDot topicId={str(item.data.topic_id)} />
+            <MoveDot topicId={suggested} />
             <span className="min-w-0 truncate">{title}</span>
           </button>
           <button type="button" disabled={busy} onClick={() => void answer("new")} data-testid="kael-topic-answer-new"
@@ -114,6 +119,23 @@ function TopicQuestion({ item }: { item: NoticeItem }) {
             {t("kael.topics.ask_new")}
           </button>
         </div>
+        {others.length > 0 && (
+          <div data-testid="kael-topic-answer-others" className="flex flex-col gap-1.5">
+            <p className="text-xs text-muted-foreground">{t("kael.topics.ask_other")}</p>
+            <ul className="flex flex-wrap gap-1.5">
+              {others.map((card) => (
+                <li key={card.topic_id} className="min-w-0 max-w-full">
+                  <button type="button" disabled={busy} onClick={() => void answer("topic", card.topic_id)}
+                    data-testid="kael-topic-answer-other" data-topic={card.topic_id}
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium hover:bg-secondary active:bg-secondary disabled:opacity-50">
+                    <MoveDot topicId={card.topic_id} />
+                    <span className="min-w-0 truncate">{card.title}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <p className="text-xs text-muted-foreground">{fill(t("kael.topics.ask_default"), { title, minutes: String(Math.round(waitS / 60)) })}</p>
         {failed && <p role="alert" className="text-xs text-destructive">{t("kael.topics.ask_failed")}</p>}
       </div>
@@ -161,7 +183,7 @@ function RoutedMessage({ item }: { item: NoticeItem }) {
     if (name.trim()) void move("", name.trim());
   };
   // An archived topic takes nothing new: not a place to move a message to.
-  const others = overview.topics.filter((card) => card.topic_id !== topicId && !card.archived);
+  const others = openTopicsExcept(overview, topicId);
   // The message's own context menu: the move menu, not the browser's.
   const onContextMenu = (event: MouseEvent) => {
     if (window.getSelection()?.toString()) return; // copying a selection keeps the browser's menu

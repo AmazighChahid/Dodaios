@@ -13,7 +13,8 @@ The main conversation keeps:
 * one ``kael_topic_message`` notice per routed message: the message and the
   label of its branch, which the person can move (:func:`move_message`);
 * one ``kael_topic_question`` notice per message the router was unsure about:
-  "topic X or a new subject?", answered with one tap (:func:`answer_question`).
+  "topic X or a new subject?", answered with one tap (:func:`answer_question`);
+  the person may also pick any other open topic of the conversation.
   The message waits in the store until then; unanswered after
   :data:`ASK_WAIT_S`, or when the person sends their next message, it goes to
   topic X, where it would have gone by default (:func:`settle_questions`);
@@ -727,23 +728,29 @@ async def _default_later(svc: Any, question_id: str) -> None:
 
 
 async def answer_question(
-    svc: Any, question_id: str, *, new: bool, via: str = "person"
+    svc: Any, question_id: str, *, new: bool, topic_id: str = "", via: str = "person"
 ) -> dict[str, Any]:
-    """Send a held message where the person said: topic X, or a new topic.
+    """Send a held message where the person said: topic X, another topic, or a new topic.
 
-    The message becomes a routed message under the question's id, so its card in
-    the main conversation turns into its label (movable as any other). Raises
-    :class:`LookupError` for an unknown question, :class:`QuestionSettled` when
-    it was already routed, and what ``send`` raises (the question then waits again).
+    ``topic_id`` is the open topic the person picked instead of the one the
+    question named (empty: that one). The message becomes a routed message
+    under the question's id, so its card in the main conversation turns into
+    its label (movable as any other). Raises :class:`LookupError` for an
+    unknown question, or a picked topic that is not an open topic of the
+    conversation; :class:`QuestionSettled` when it was already routed; and what
+    ``send`` raises (the question then waits again).
     """
     store = get_store()
     question = store.question(question_id)
     if question is None:
         raise LookupError("question")
+    picked = None
+    if not new and topic_id and topic_id != question.topic_id:
+        picked = _target(store, question.parent_session, topic_id)
     if not store.claim_question(question_id):
         raise QuestionSettled(question_id)
     try:
-        topic = None if new else store.topic(question.topic_id)
+        topic = None if new else picked or store.topic(question.topic_id)
         if topic is None or topic.archived:  # archived while the question waited
             title = question.new_title or routing.title_from(question.text)
             topic = await open_topic(svc, question.parent_session, title)
