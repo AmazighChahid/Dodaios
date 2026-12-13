@@ -25,7 +25,6 @@ import { failureReason, traceDuration } from "./traceEntries";
 import "./WorkTrace.css";
 import { turnErrorText } from "./turnError";
 import { flattenMarks } from "@/lib/plainMarks";
-import { useFinalOnlyTrace } from "@/kael/finalonly/finalOnly"; // kael-hook: final-only
 
 export type Decide = ApprovalDecide;
 type Group = { id: string; blocks: TurnBlock[]; family: string | null };
@@ -909,7 +908,6 @@ function WorkTraceBody({ blocks: rawBlocks, status, startedMs, durationMs, error
 }
 
 export function TurnTrace({ turn, ...props }: { turn: TurnItem; onDecide?: Decide; renderText?: (text: string, id: string) => ReactNode; conversation?: boolean; look?: TraceLook; companion?: boolean; face?: ReactNode; extras?: WorkTraceProps["extras"]; messenger?: boolean; quietTyping?: boolean; renderAnswer?: RenderAnswer }) {
-  props = useFinalOnlyTrace(props); // kael-hook: final-only
   const t = useT();
   const tokens = outputTokens(turn.usage ?? turn.liveUsage);
   const answered = turn.blocks.some(block => block.kind === "text" && block.text.trim());

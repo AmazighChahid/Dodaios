@@ -45,7 +45,7 @@ import { societyResultHeadline, societyResultText } from "@/lib/skipReasons";
 import { cn } from "@/lib/utils";
 import { isTopicNotice, TopicNotice } from "@/kael/topics/TopicNotice"; // kael-hook: topics
 import { topicEdge } from "@/kael/topics/TopicEdge"; // kael-hook: topics
-import { useFinalOnlyItems } from "@/kael/finalonly/finalOnly"; // kael-hook: final-only
+import { ThreadLookTurn, useThreadLook } from "@/kael/threadlook/threadLook"; // kael-hook: thread-look
 import { DocumentLook, WorkingLine } from "@/kael/sharedlook/documentLook"; // kael-hook: shared-look
 
 /** Shared transcript shell; the work trace owns all execution presentation. */
@@ -107,7 +107,6 @@ export function AgentTimeline({
   /** Whether pictures in the transcript are drawn, or listed as files (a name and a download link). */
   pictures?: PictureDisplay;
 }) {
-  items = useFinalOnlyItems(items); // kael-hook: final-only
   const t = useT();
   // On the rail look an agent's answer to a working turn is a quiet line in
   // that turn's trace, so the reply stays the last thing in the chat.
@@ -546,6 +545,7 @@ const Turn = memo(function Turn({ turn, assistantName, providerLabel, modelName,
     () => messages?.map((message) => ({ key: message.id, node: <TraceMessageLine message={message} /> })),
     [messages],
   );
+  const threadLook = useThreadLook(); // kael-hook: thread-look
   if (bubbles) {
     // The pet plays what the assistant is doing while the turn runs and
     // rests beside its last message afterwards. A turn that waits for the
@@ -568,6 +568,7 @@ const Turn = memo(function Turn({ turn, assistantName, providerLabel, modelName,
       </div>
     </div>;
   }
+  if (threadLook) return <ThreadLookTurn turn={turn} onDecide={onDecide} extras={extras} />; // kael-hook: thread-look
   return <div className="flex min-w-0 flex-col gap-3" data-testid="agent-turn" data-message-id={turn.id} data-status={turn.status}>
     {!bubbles && (
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

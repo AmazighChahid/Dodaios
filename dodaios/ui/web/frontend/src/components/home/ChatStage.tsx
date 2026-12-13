@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils";
 import { KAEL_CHAT_COLUMN } from "@/kael/layout/chatColumn"; // kael-hook: chat-width
 import { CallAuroraSlot } from "@/kael/callaurora/CallAuroraSlot"; // kael-hook: call-aurora
 import { useTopicDecide, useTopicThread } from "@/kael/topics/topicThread"; // kael-hook: topics
-import { FinalOnly } from "@/kael/finalonly/finalOnly"; // kael-hook: final-only
+import { ThreadLook } from "@/kael/threadlook/threadLook"; // kael-hook: thread-look
 
 // The one-time introduction after setup (components/onboarding/conversation):
 // it shows only while the backend says it is due, else the greeting.
@@ -398,7 +398,7 @@ function ChatStageContent() {
             isJarvis ? "pt-20" : "pt-8",
           )}
         >
-          <FinalOnly on={isJarvis}>{/* kael-hook: final-only */}
+          <ThreadLook on={isJarvis}>{/* kael-hook: thread-look */}
           <AgentTimeline
             items={items}
             assistantName={isJarvis ? assistantName : t("agent_chat.surface_agent")}
@@ -419,7 +419,7 @@ function ChatStageContent() {
             // all the same (2026-11-13).
             pictures={isJarvis ? "files" : "shown"}
           />
-          </FinalOnly>{/* kael-hook: final-only */}
+          </ThreadLook>{/* kael-hook: thread-look */}
           {isJarvis && <Suspense fallback={null}><FirstConversation /></Suspense>}
         </div>
       </ScrollArea>
