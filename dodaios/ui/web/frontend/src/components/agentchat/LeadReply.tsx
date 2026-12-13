@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { linkBareThreadCodes } from "./chatLinks";
 import "./leadConversation.css";
+import { useDocumentLook } from "@/kael/sharedlook/documentLook"; // kael-hook: shared-look
 
 /**
  * The assistant's reply in its one conversation, drawn the way a messenger
@@ -133,7 +134,12 @@ export function splitReply(markdown: string): ReplyPart[] {
 export function LeadReply({ text, live = false }: { text: string; live?: boolean }) {
   // A coding agent's code in the words ("#bddece") opens its thread.
   const parts = useMemo(() => splitReply(linkBareThreadCodes(text)), [text]);
+  const documentLook = useDocumentLook(); // kael-hook: shared-look
   if (!parts.length) return null;
+  // kael-hook: shared-look — in the document look a reply is the prose every reply is written in, no bubble.
+  if (documentLook) {
+    return <div data-testid="agent-text" className={REPLY_PROSE}><ChatMarkdown text={linkBareThreadCodes(text)} /></div>;
+  }
   return (
     <div data-testid="agent-text" className="lead-bubbles" data-live={live ? "" : undefined}>
       {parts.map((part, index) => (

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { LeadReply, OWN_BUBBLE } from "./LeadReply";
 import { MessageReceipt } from "./messageReceipt";
 import { TypingBubble } from "./TypingBubble";
+import { useDocumentLook, useLeadTurnClass, useOwnBubble, WorkingLine } from "@/kael/sharedlook/documentLook"; // kael-hook: shared-look
 import type { Decide } from "./WorkTrace";
 import { codingThreadRef, type CodingThreadRef, type NoticeItem, type TimelineItem } from "./reduce";
 import { AnswerCodingAgents } from "./AnswerCodingAgents";
@@ -61,10 +62,11 @@ export function SideThread({ item, renderTimeline, typing = true, receipt = fals
 
 /** The person's message, in their own bubble like every message of theirs. */
 export function SideThreadMessage({ item, receipt = false }: { item: NoticeItem; receipt?: boolean }) {
+  const ownBubble = useOwnBubble(OWN_BUBBLE); // kael-hook: shared-look
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div className="flex justify-end" data-testid="agent-message-user" data-message-id={item.id} data-side-thread="message">
-        <div className={cn("text-[15px] leading-[23px] [overflow-wrap:anywhere]", OWN_BUBBLE)}>
+        <div className={cn("text-[15px] leading-[23px] [overflow-wrap:anywhere]", ownBubble)}>
           {item.text}
         </div>
       </div>
@@ -152,6 +154,7 @@ function WholeSideThreadAnswer({ item, renderTimeline, typing }: {
   const cards = useMemo(() => sideThreadCards(item), [item]);
   // How one that was not answered ended; undefined while it runs and when it was.
   const ended: string | undefined = ENDED[item.resolved];
+  const documentLook = useDocumentLook(); // kael-hook: shared-look
   // Sent and not yet answering: the dots stand in until its first message.
   const waiting = running && typing ? <Typing /> : null;
   const reply = messages.length || hasCards(cards) ? <StaticReply messages={messages} cards={cards} said={messages} /> : null;
@@ -163,8 +166,9 @@ function WholeSideThreadAnswer({ item, renderTimeline, typing }: {
     <div className="flex min-w-0 flex-col gap-2 empty:hidden" data-testid="side-thread-reply"
       data-message-id={`${item.id}~answer`} data-status={running ? "running" : item.resolved}>
       {body}
+      {/* kael-hook: shared-look — no face lane to clear in the document look */}
       {ended && (
-        <p data-testid="side-thread-state" className="ps-[2.625rem] text-xs text-muted-foreground">{t(ended)}</p>
+        <p data-testid="side-thread-state" className={cn(!documentLook && "ps-[2.625rem]", "text-xs text-muted-foreground")}>{t(ended)}</p>
       )}
     </div>
   );
@@ -173,6 +177,9 @@ function WholeSideThreadAnswer({ item, renderTimeline, typing }: {
 /** The assistant typing, in the lane every reply of the conversation is written in. */
 function Typing() {
   const t = useT();
+  const documentLook = useDocumentLook(); // kael-hook: shared-look
+  // kael-hook: shared-look — the document look says "Working" as a running turn does, no typing dots.
+  if (documentLook) return <WorkingLine />;
   return (
     <div className="lead-turn" data-testid="side-thread-typing" data-look="lead">
       <div className="lead-face-lane" aria-hidden />
@@ -250,9 +257,11 @@ export function sideThreadCards(item: NoticeItem): SideThreadCards {
 function StaticReply({ messages, cards = NO_CARDS, said = messages }: { messages: string[]; cards?: SideThreadCards; said?: string[] }) {
   // The side thread's pages are one turn: a page it made and revised is one card.
   const pageModes = useMemo(() => pageModesForTurn(cards.pages), [cards.pages]);
+  const documentLook = useDocumentLook(); // kael-hook: shared-look
+  const leadTurn = useLeadTurnClass(); // kael-hook: shared-look
   return (
-    <div className="lead-turn" data-testid="side-thread-answer" data-look="lead">
-      <div className="lead-face-lane" aria-hidden />
+    <div className={leadTurn} data-testid="side-thread-answer" data-look="lead">
+      {!documentLook && <div className="lead-face-lane" aria-hidden />}
       <div className="lead-turn-body">
         <div className="min-w-0">
           {messages.map((text, index) => (

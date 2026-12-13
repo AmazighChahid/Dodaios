@@ -404,7 +404,9 @@ function ChatStageContent() {
             assistantName={isJarvis ? assistantName : t("agent_chat.surface_agent")}
             providerLabel={providerLabel}
             onDecide={onDecide}
-            bubbles={isJarvis}
+            // One look for every chat: the assistant's replies are written
+            // across the column, as in an agent's chat (kael/sharedlook).
+            bubbles={false} // kael-hook: shared-look
             // The Agentic IDE mirrors Claude Code and Codex, whose own traces
             // the maintainer kept; every other surface draws the rail.
             traceLook={isJarvis ? "rail" : "classic"}

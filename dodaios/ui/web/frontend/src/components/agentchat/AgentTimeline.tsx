@@ -46,6 +46,7 @@ import { cn } from "@/lib/utils";
 import { isTopicNotice, TopicNotice } from "@/kael/topics/TopicNotice"; // kael-hook: topics
 import { topicEdge } from "@/kael/topics/TopicEdge"; // kael-hook: topics
 import { useFinalOnlyItems } from "@/kael/finalonly/finalOnly"; // kael-hook: final-only
+import { DocumentLook, WorkingLine } from "@/kael/sharedlook/documentLook"; // kael-hook: shared-look
 
 /** Shared transcript shell; the work trace owns all execution presentation. */
 export function AgentTimeline({
@@ -190,6 +191,7 @@ export function AgentTimeline({
   }, [ordered]);
   return (
     <PictureDisplayContext.Provider value={pictures}>
+      <DocumentLook on={!bubbles}>{/* kael-hook: shared-look */}
       {rows.map((drawn) => {
         const stamp = stamps?.get(drawn.id);
         const node = topicEdge(drawn, drawn.item ? renderItem(drawn.item) : renderRow(drawn.row), rows); // kael-hook: topics
@@ -219,6 +221,13 @@ export function AgentTimeline({
           </div>
         </div>
       ) : null}
+      {/* kael-hook: shared-look — the document look's "Working" line until the answering turn starts */}
+      {!bubbles && awaiting ? (
+        <WorkingLine face={traceFace
+          ? <PetStageContext.Provider value="working">{traceFace}</PetStageContext.Provider>
+          : traceCompanion ? <PetMark size={24} state="working" /> : undefined} />
+      ) : null}
+      </DocumentLook>
     </PictureDisplayContext.Provider>
   );
 
