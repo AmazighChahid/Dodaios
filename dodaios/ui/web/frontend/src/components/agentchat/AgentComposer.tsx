@@ -985,6 +985,7 @@ export function AgentComposer({ autoFocus = false }: { autoFocus?: boolean }) {
                     disabled={Boolean(locks?.permissionMode)}
                     testId="composer-permission"
                     triggerHint={false}
+                    iconOnly={true /* kael-hook: permission-icon */}
                     panelMinWidth={320}
                     className={cn(COMPOSER_CONTROL_CLASS, "max-w-[196px] text-muted-foreground")}
                   />
