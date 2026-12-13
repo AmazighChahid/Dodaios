@@ -12591,6 +12591,7 @@
       "new_topic_placeholder": "Name of the new topic",
       "move": "Move",
       "move_failed": "The message could not be moved.",
+      "move_not_yet": "This message can be moved once it has been answered.",
       "moved_out": "“{text}” moved to",
       "all": "All",
       "filter_hint": "Show one topic",

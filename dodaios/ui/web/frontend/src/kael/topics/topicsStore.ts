@@ -118,15 +118,57 @@ export async function fetchTopics(): Promise<TopicsOverview> {
   return res.json();
 }
 
-/** Move a routed message to `topicId`, or to a new branch named `title` when `topicId` is "". */
+/** A failed topic request, with its status (409: the message is still being answered). */
+export class TopicRequestError extends Error {
+  constructor(readonly status: number) {
+    super(`HTTP ${status}`);
+  }
+}
+
+/**
+ * Move a message to `topicId`, or to a new branch named `title` when `topicId`
+ * is "": a routed message's id, or the id `fetchExchanges` gives a message
+ * written straight into a chat. An answered message is placed without
+ * running again; a waiting or running routed one runs again there.
+ */
 export async function moveTopicMessage(messageId: string, topicId: string, title = ""): Promise<{ topic_id: string; title: string }> {
   const res = await fetch(`/api/agent-chat/kael/topics/messages/${encodeURIComponent(messageId)}/move`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(topicId ? { topic_id: topicId } : { title }),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new TopicRequestError(res.status);
   return res.json();
+}
+
+/** One message the person wrote in the main conversation or a branch (`list_exchanges`). */
+export interface Exchange {
+  /** What a move takes. */
+  message_id: string;
+  /** The chat session it was written in, and the `seq` of its event there. */
+  session_id: string;
+  seq: number;
+  topic_id: string;
+  state: "done" | "running" | "waiting";
+}
+
+export async function fetchExchanges(): Promise<Exchange[]> {
+  const res = await fetch("/api/agent-chat/kael/topics/exchanges");
+  if (!res.ok) throw new TopicRequestError(res.status);
+  const body = (await res.json()) as { exchanges?: Exchange[] };
+  return body.exchanges ?? [];
+}
+
+/**
+ * Move the person's message written as event `seq` of chat `sessionId` (the
+ * main conversation or a branch): found among the exchanges, then moved as
+ * any other. A message with no exchange yet (never answered, steered into a
+ * running turn) throws a 409, as one still being answered does.
+ */
+export async function moveWrittenMessage(sessionId: string, seq: number, topicId: string, title = ""): Promise<void> {
+  const found = (await fetchExchanges()).find((entry) => entry.session_id === sessionId && entry.seq === seq);
+  if (!found) throw new TopicRequestError(409);
+  await moveTopicMessage(found.message_id, topicId, title);
 }
 
 /** Archive a topic on the server (every device stops showing its chip). */

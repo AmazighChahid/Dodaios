@@ -12591,6 +12591,7 @@
       "new_topic_placeholder": "Name des neuen Themas",
       "move": "Verschieben",
       "move_failed": "Die Nachricht konnte nicht verschoben werden.",
+      "move_not_yet": "Diese Nachricht lässt sich verschieben, sobald sie beantwortet ist.",
       "moved_out": "„{text}“ verschoben nach",
       "all": "Alle",
       "filter_hint": "Ein Thema zeigen",

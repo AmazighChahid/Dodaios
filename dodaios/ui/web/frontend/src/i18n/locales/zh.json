@@ -12591,6 +12591,7 @@
       "new_topic_placeholder": "新话题的名称",
       "move": "移动",
       "move_failed": "无法移动这条消息。",
+      "move_not_yet": "此消息得到回复后即可移动。",
       "moved_out": "“{text}”已移到",
       "all": "全部",
       "filter_hint": "只看一个主题",

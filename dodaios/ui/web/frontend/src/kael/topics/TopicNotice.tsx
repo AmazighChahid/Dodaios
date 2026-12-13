@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { useCallback, useRef, useState, type MouseEvent } from "react";
 import { CornerDownRight, Filter, HelpCircle, Plus } from "lucide-react";
 import type { NoticeItem, TimelineItem } from "@/components/agentchat/reduce";
 import { OWN_NOTICE_KINDS } from "@/components/agentchat/backgroundLine";
@@ -7,6 +7,7 @@ import { useOwnBubble } from "@/kael/sharedlook/documentLook";
 import { fill, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { toggleTopicFilter, useTopicColours, useTopicThreadStore } from "./topicThread";
+import { MoveChoices, MoveDot, useDismiss, wantsMoveMenu } from "./MoveMenu";
 import {
   answerTopicQuestion,
   moveTopicMessage,
@@ -158,10 +159,10 @@ function RoutedMessage({ item }: { item: NoticeItem }) {
   const filter = useTopicThreadStore((s) => s.filter);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const [naming, setNaming] = useState(false);
-  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(open, box, close);
 
   const move = async (targetId: string, newTitle = "") => {
     setBusy(true);
@@ -169,8 +170,6 @@ function RoutedMessage({ item }: { item: NoticeItem }) {
     try {
       await moveTopicMessage(messageId, targetId, newTitle);
       setOpen(false);
-      setNaming(false);
-      setName("");
       await refresh();
     } catch {
       setFailed(true);
@@ -178,34 +177,12 @@ function RoutedMessage({ item }: { item: NoticeItem }) {
       setBusy(false);
     }
   };
-  const submitNew = (event: FormEvent) => {
-    event.preventDefault();
-    if (name.trim()) void move("", name.trim());
-  };
-  // An archived topic takes nothing new: not a place to move a message to.
-  const others = openTopicsExcept(overview, topicId);
   // The message's own context menu: the move menu, not the browser's.
   const onContextMenu = (event: MouseEvent) => {
-    if (window.getSelection()?.toString()) return; // copying a selection keeps the browser's menu
+    if (!wantsMoveMenu(event)) return;
     event.preventDefault();
     setOpen(true);
   };
-  // A click elsewhere, or Escape, closes the menu.
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: PointerEvent) => {
-      if (box.current && !box.current.contains(event.target as Node)) setOpen(false);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [open]);
 
   return (
     <div ref={box} className="flex min-w-0 flex-col items-end gap-1" data-message-id={item.id} data-testid="kael-topic-message" data-topic={topicId}>
@@ -234,43 +211,10 @@ function RoutedMessage({ item }: { item: NoticeItem }) {
               <span className="min-w-0 truncate">{fill(t("kael.topics.open_topic"), { title })}</span>
             </button>
           )}
-          {others.length > 0 && <p className="px-2 text-xs text-muted-foreground">{t("kael.topics.move_to")}</p>}
-          <div className="flex flex-wrap gap-1.5 px-1">
-            {others.map((card) => (
-              <button key={card.topic_id} type="button" disabled={busy} onClick={() => void move(card.topic_id)}
-                data-testid="kael-topic-move-to" data-topic={card.topic_id}
-                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium hover:bg-secondary disabled:opacity-50">
-                <MoveDot topicId={card.topic_id} />
-                <span className="min-w-0 truncate">{card.title}</span>
-              </button>
-            ))}
-            {!naming && (
-              <button type="button" disabled={busy} onClick={() => setNaming(true)} data-testid="kael-topic-new"
-                className="inline-flex items-center gap-1 rounded-full border border-dashed border-border px-3 py-1.5 text-xs font-medium hover:bg-secondary disabled:opacity-50">
-                <Plus aria-hidden className="h-3.5 w-3.5" />
-                {t("kael.topics.new_topic")}
-              </button>
-            )}
-          </div>
-          {naming && (
-            <form onSubmit={submitNew} className="flex items-center gap-1.5 px-1">
-              <input autoFocus value={name} onChange={(event) => setName(event.target.value)} maxLength={80}
-                placeholder={t("kael.topics.new_topic_placeholder")} data-testid="kael-topic-new-title"
-                className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-background px-2 text-base sm:text-sm" />
-              <button type="submit" disabled={busy || !name.trim()} data-testid="kael-topic-new-create"
-                className="h-9 shrink-0 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-50">
-                {t("kael.topics.move")}
-              </button>
-            </form>
-          )}
+          <MoveChoices current={topicId} busy={busy} onMove={(target, newTitle) => void move(target, newTitle)} />
           {failed && <p role="alert" className="px-2 text-xs text-destructive">{t("kael.topics.move_failed")}</p>}
         </div>
       )}
     </div>
   );
-}
-
-function MoveDot({ topicId }: { topicId: string }) {
-  const colour = useTopicColours().get(topicId);
-  return <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: colour }} />;
 }

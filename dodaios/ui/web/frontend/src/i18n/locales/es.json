@@ -12591,6 +12591,7 @@
       "new_topic_placeholder": "Nombre del tema nuevo",
       "move": "Mover",
       "move_failed": "No se pudo mover el mensaje.",
+      "move_not_yet": "Este mensaje se podrá mover cuando tenga respuesta.",
       "moved_out": "«{text}» movido a",
       "all": "Todo",
       "filter_hint": "Ver un tema",
