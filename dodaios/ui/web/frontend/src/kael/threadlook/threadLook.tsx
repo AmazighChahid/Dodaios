@@ -1,10 +1,11 @@
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { useContext, useMemo, type ReactNode } from "react";
 
 import { ThreadTurn, type Decide } from "@/components/agentic/threads/ThreadTimeline";
 import { AnswerCodingAgents } from "@/components/agentchat/AnswerCodingAgents";
 import type { TurnItem } from "@/components/agentchat/reduce";
 import { formatTokens, outputTokens } from "@/components/agentchat/toolView";
 import { useT } from "@/i18n";
+import { ThreadLookContext } from "./liveFold";
 
 /**
  * The assistant's conversation reads like a coding thread.
@@ -13,9 +14,10 @@ import { useT } from "@/i18n";
  * shows a coding agent's: no bubbles, the words written across the column
  * and streaming in while they are written, the messages it writes between
  * two steps in place, and its calls and thoughts as quiet grey lines between
- * them. While a turn works its last line says "Working for 12s" with the
- * tokens so far; once it is over, all of its work folds behind one
- * "Worked for 1m 30s" line, closed until a tap opens it, and the answer
+ * them. While a turn works its work stays folded behind one closed
+ * "Working for 12s" line (kael/threadlook/liveFold.ts) and its last line
+ * shows the clock and the tokens so far; once it is over, the same line
+ * says "Worked for 1m 30s", closed until a tap opens it, and the answer
  * stays. Each turn is drawn by the very component the threads use
  * (`ThreadTurn`), so the two read and behave the same; its cards (an
  * approval, an open question, a credential) are drawn in the turn, since
@@ -28,8 +30,6 @@ import { useT } from "@/i18n";
  * timeline, so they follow it too. The Agentic IDE and an agent's chat draw
  * as shipped.
  */
-const ThreadLookContext = createContext(false);
-
 /** Turns the look on for the timelines inside (and their side threads); `on` false leaves any look from above. */
 export function ThreadLook({ on, children }: { on: boolean; children: ReactNode }) {
   const above = useContext(ThreadLookContext);

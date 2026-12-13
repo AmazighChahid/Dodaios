@@ -40,6 +40,7 @@ import { PlanCard, PlanList, planParts, planText } from "./ThreadPlan";
 import { compactionInfo, isCompaction } from "@/components/agentchat/compaction";
 import "./threadCompaction.css";
 import { CopyButton, useAnswerMenu, useMessageMenu } from "./threadMessageActions";
+import { liveRows, useLiveFold } from "@/kael/threadlook/liveFold"; // kael-hook: live-fold
 
 /**
  * A thread's conversation: the person's messages on the right, the agent's
@@ -977,8 +978,9 @@ export const ThreadTurn = memo(function ThreadTurn({ turn, prompts = "composer",
   const answer = answerText(turn);
   const menuRef = useAnswerMenu(turn.id, answer, turn.status === "running");
   const [workOpen, setWorkOpen] = useState(false);
+  const liveFold = useLiveFold(running); // kael-hook: live-fold
   // Finished: every step and thought folds behind one "Worked for …" line; the answer stays.
-  const { work, answer: tail } = useMemo(() => (running ? { work: rows, answer: [] } : foldFinished(rows)), [rows, running]);
+  const { work, answer: tail } = useMemo(() => (running ? liveRows(rows, liveFold) : foldFinished(rows)), [rows, running, liveFold]); // kael-hook: live-fold
   // The sub-agents it spawned stay in view under the fold: each opens its own conversation.
   const agents = useMemo(() => work.filter((row) => row.kind === "agent"), [work]);
   // What the person told it mid-turn stays in view under the fold too.
@@ -992,11 +994,12 @@ export const ThreadTurn = memo(function ThreadTurn({ turn, prompts = "composer",
   const extraRows = extras ?? [];
   // A turn that only compacted the conversation (`/compact`): its line is the whole turn.
   const onlyCompaction = turn.blocks.length > 0 && turn.blocks.every(isCompaction);
-  const folded = !running && !onlyCompaction && (work.length > 0 || extraRows.length > 0);
+  const folded = (!running || liveFold) && !onlyCompaction && (work.length > 0 || extraRows.length > 0); // kael-hook: live-fold
   const duration = turn.durationMs != null ? traceDuration(turn.durationMs) : "";
   const timed = (key: string) => duration ? fill(t(`thread_turn.${key}_after`), { duration }) : t(`thread_turn.${key}`);
   const workedFor = duration ? fill(t("thread_turn.worked_for"), { duration }) : "";
-  const foldLabel = turn.status === "cancelled" ? timed("stopped")
+  const foldLabel = liveFold ? <WorkingFor since={turn.startedMs} /> // kael-hook: live-fold
+    : turn.status === "cancelled" ? timed("stopped")
     : turn.status === "error" ? timed("failed")
       : workedFor || t("thread_turn.worked");
   const closing = turn.status === "cancelled" ? timed("stopped")
