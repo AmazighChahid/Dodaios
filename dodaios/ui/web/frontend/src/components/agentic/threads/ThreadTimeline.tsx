@@ -40,7 +40,7 @@ import { PlanCard, PlanList, planParts, planText } from "./ThreadPlan";
 import { compactionInfo, isCompaction } from "@/components/agentchat/compaction";
 import "./threadCompaction.css";
 import { CopyButton, useAnswerMenu, useMessageMenu } from "./threadMessageActions";
-import { liveRows, useLiveFold } from "@/kael/threadlook/liveFold"; // kael-hook: live-fold
+import { liveRows, useFilesInFold, useLiveFold } from "@/kael/threadlook/liveFold"; // kael-hook: live-fold
 
 /**
  * A thread's conversation: the person's messages on the right, the agent's
@@ -995,6 +995,7 @@ export const ThreadTurn = memo(function ThreadTurn({ turn, prompts = "composer",
   // A turn that only compacted the conversation (`/compact`): its line is the whole turn.
   const onlyCompaction = turn.blocks.length > 0 && turn.blocks.every(isCompaction);
   const folded = (!running || liveFold) && !onlyCompaction && (work.length > 0 || extraRows.length > 0); // kael-hook: live-fold
+  const filesInFold = useFilesInFold(folded); // kael-hook: live-fold
   const duration = turn.durationMs != null ? traceDuration(turn.durationMs) : "";
   const timed = (key: string) => duration ? fill(t(`thread_turn.${key}_after`), { duration }) : t(`thread_turn.${key}`);
   const workedFor = duration ? fill(t("thread_turn.worked_for"), { duration }) : "";
@@ -1068,6 +1069,7 @@ export const ThreadTurn = memo(function ThreadTurn({ turn, prompts = "composer",
       {workOpen && <div className="flex flex-col gap-5 pb-3 pt-6" data-testid="thread-worked-steps">
         {renderRows(work.filter((row) => row.kind !== "agent" && !isSteerRow(row) && !waiting.includes(row)))}
         {extraNodes}
+        {filesInFold && <ChangedFiles turn={turn} />}{/* kael-hook: live-fold */}
       </div>}
       <div aria-hidden className="mt-3 border-b border-border/70" />
     </div>}
@@ -1086,7 +1088,7 @@ export const ThreadTurn = memo(function ThreadTurn({ turn, prompts = "composer",
         : <WorkingLine since={turn.startedMs} starting={turn.blocks.length === 0} agents={agentsWorking} usage={turn.liveUsage} />
       : <>
         {turn.status === "error" && turn.error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{turnErrorText(turn.error, t)}</p>}
-        <ChangedFiles turn={turn} />
+        {!filesInFold && <ChangedFiles turn={turn} />}{/* kael-hook: live-fold */}
         <div className="-mt-3 flex items-center gap-1.5 text-xs text-muted-foreground empty:hidden" data-testid="thread-turn-closing">
           {!folded && closing && <span>{closing}</span>}
           {folded && !answer && <span>{t("thread_turn.no_answer")}</span>}

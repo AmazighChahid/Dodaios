@@ -16,7 +16,10 @@ import { isSteerRow, type ThreadRow } from "@/components/agentic/threads/threadW
  * the fold: the words the assistant writes (streaming in, and the messages
  * it writes between two steps), what the person said mid-turn, the
  * sub-agents it started, and a card that waits for the person; the live line
- * at the foot of the turn (its pet, clock and tokens) stays too.
+ * at the foot of the turn (its pet, clock and tokens) stays too. The card
+ * listing the files the turn edited ("2 files edited", +/- per file) is part
+ * of the work: it moves into the fold, running or finished, and shows when
+ * the fold is opened.
  *
  * This module holds the context `kael/threadlook/threadLook.tsx` turns on for
  * the assistant's conversation; it imports nothing from ThreadTimeline, which
@@ -28,6 +31,11 @@ export const ThreadLookContext = createContext(false);
 /** The running turn's work folds: the thread look is on and the turn runs. */
 export function useLiveFold(running: boolean): boolean {
   return useContext(ThreadLookContext) && running;
+}
+
+/** The edited-files card goes into the turn's fold: the thread look is on and the turn has a fold. */
+export function useFilesInFold(folded: boolean): boolean {
+  return useContext(ThreadLookContext) && folded;
 }
 
 /**
