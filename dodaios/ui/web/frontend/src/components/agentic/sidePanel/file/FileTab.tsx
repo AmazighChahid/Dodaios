@@ -18,6 +18,7 @@ import { absoluteFilePath, useSideFileStore } from "@/store/sideFile";
 import { editHunks } from "./editHunks";
 import { discardDraft } from "./fileDrafts";
 import type { SavedFile } from "./FileEditor";
+import { MarkdownSidePreview } from "@/kael/mdpreview/MarkdownSidePreview"; // kael-hook: md-preview
 
 // The editor engine is several megabytes: it loads the first time a file opens here.
 const FileEditor = lazy(() => import("./FileEditor"));
@@ -210,13 +211,15 @@ export function FileTab() {
           : loaded.state === "ready" && workspaceId
             // The file opens as text that can be changed and saved. While the editor engine loads,
             // the same text reads highlighted; long lines wrap inside the panel.
-            ? <Suspense fallback={<div data-testid="side-file-text" className="select-text [&_.code-block-body]:text-xs [&_.code-block-body]:leading-5 [&_pre]:text-xs [&_pre]:leading-5 [&_pre]:whitespace-pre-wrap [&_pre]:[overflow-wrap:anywhere]">
+            ? <MarkdownSidePreview key={loaded.path} workspaceId={workspaceId} path={loaded.path} absolute={absolute} text={loaded.text}>{/* kael-hook: md-preview */}
+            <Suspense fallback={<div data-testid="side-file-text" className="select-text [&_.code-block-body]:text-xs [&_.code-block-body]:leading-5 [&_pre]:text-xs [&_pre]:leading-5 [&_pre]:whitespace-pre-wrap [&_pre]:[overflow-wrap:anywhere]">
               <CodeBlock language={language} code={loaded.text} chrome={false} markLine={file.line} />
             </div>}>
               <FileEditor key={loaded.path} workspaceId={workspaceId} path={loaded.path} text={loaded.text}
                 version={loaded.version} encoding={loaded.encoding} eol={loaded.eol} line={file.line}
                 onSaved={saved} onReload={readAgain} />
             </Suspense>
+            {/* kael-hook: md-preview */}</MarkdownSidePreview>
             : <Notice message={loaded.state === "unavailable" && named
               // A bare name was looked for in the thread's folder and the home folder, and is in neither.
               ? fill(t("ide_side_panel.file.not_found"), { file: name, folder: file.folder.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "" })
