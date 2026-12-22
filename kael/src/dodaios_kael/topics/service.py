@@ -53,6 +53,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Final
 
@@ -660,6 +661,9 @@ class QuestionSettled(Exception):
     """The question was already answered, or took its default."""
 
 
+#: Called with the result when a held message was sent (a live call waits for it).
+placed: list[Callable[[dict[str, Any]], None]] = []
+
 #: Timers of the open questions (a reference keeps each task alive).
 _timers: set[asyncio.Task[None]] = set()
 
@@ -775,7 +779,7 @@ async def answer_question(
     store.finish_question(question_id)
     store.touch(topic.topic_id)
     log.info("kael topics: question %s answered (%s) -> %s", question_id, via, topic.topic_id)
-    return {
+    result = {
         "message_id": question.question_id,
         "question_id": question.question_id,
         "topic_id": topic.topic_id,
@@ -785,6 +789,12 @@ async def answer_question(
         "queued": bool(queue_id),
         "via": via,
     }
+    for listener in list(placed):
+        try:
+            listener(result)
+        except Exception:  # noqa: BLE001 - a listener never breaks the message it follows
+            log.warning("kael topics: listener of %s failed", question_id, exc_info=True)
+    return result
 
 
 async def settle_questions(svc: Any, parent_id: str, *, older_than_s: float = 0.0) -> int:

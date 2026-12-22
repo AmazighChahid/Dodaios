@@ -151,6 +151,9 @@ def apply_routes(module: ModuleType) -> None:
             "topic": routed,
         }
 
+    # A live call posts what the person says through the same function (``live_chat``).
+    setattr(module, "kael_post_message", post_message)  # noqa: B010
+
     for index, route in enumerate(router.routes):
         if (
             isinstance(route, APIRoute)

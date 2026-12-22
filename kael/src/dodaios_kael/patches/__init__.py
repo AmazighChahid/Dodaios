@@ -9,8 +9,10 @@ from dodaios_kael.patches import (
     agent_map,
     client_report,
     french_approval,
+    french_hangup,
     kill_all,
     listen,
+    live_chat,
     ntfy,
     persistent_sessions,
     read_aloud,
@@ -25,6 +27,11 @@ def _voice_routes(module: ModuleType) -> None:
     listen.add_route(module)
 
 
+def _live_tools(module: ModuleType) -> None:
+    french_approval.apply(module)
+    french_hangup.apply(module)
+
+
 def _missions_routes(module: ModuleType) -> None:
     agent_map.add_chat_route(module)
     kill_all.add_kill_route(module)
@@ -34,7 +41,11 @@ def _missions_routes(module: ModuleType) -> None:
 PATCHES: dict[str, Callable[[ModuleType], None]] = {
     "dodaios.plugins.realtime.openai_subscription_live": subscription_voices.apply,
     "dodaios.browser_voice.route": _voice_routes,
-    "dodaios.live.tools": french_approval.apply,
+    "dodaios.live.tools": _live_tools,
+    "dodaios.live.subscription": live_chat.apply_session,
+    "dodaios.live.config": live_chat.apply_config,
+    "dodaios.ui.web.live_routes": live_chat.apply_composer,
+    "dodaios.agent_chat.service_parts.voice": live_chat.apply_transcript,
     "dodaios.agent_chat.attention": ntfy.apply,
     "dodaios.ui.web.surface_security": persistent_sessions.apply,
     "dodaios.ui.web.missions_routes": _missions_routes,
