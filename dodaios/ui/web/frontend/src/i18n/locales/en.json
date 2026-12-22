@@ -12615,6 +12615,23 @@
       "confirm": "Clear all",
       "cancel": "Cancel",
       "failed": "The conversation could not be cleared."
+    },
+    "reader": {
+      "read": "Read aloud",
+      "stop": "Stop reading",
+      "loading": "Loading the voice…",
+      "reading": "Reading aloud",
+      "error": {
+        "sign_in": "ChatGPT asks you to sign in again: reconnect the account in Agent accounts, then try again.",
+        "not_offered": "This ChatGPT account does not offer the GPT-Live voice.",
+        "limit": "The voice limit of the ChatGPT subscription is reached. Try again later.",
+        "network": "The voice service could not be reached, or the connection was cut. Try again.",
+        "unavailable": "The voice did not answer. Try again in a moment.",
+        "sound": "This device did not allow the sound. Tap again to start it.",
+        "in_call": "A live call is in progress. End it, then have the reply read.",
+        "no_text": "This reply has no text to read aloud.",
+        "app": "The app did not open the reading. If it was just updated, restart it in Settings, then try again."
+      }
     }
   }
 }

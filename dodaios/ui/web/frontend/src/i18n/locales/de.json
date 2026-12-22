@@ -12615,6 +12615,23 @@
       "confirm": "Alles leeren",
       "cancel": "Abbrechen",
       "failed": "Die Unterhaltung konnte nicht geleert werden."
+    },
+    "reader": {
+      "read": "Vorlesen",
+      "stop": "Vorlesen stoppen",
+      "loading": "Stimme wird geladen…",
+      "reading": "Wird vorgelesen",
+      "error": {
+        "sign_in": "ChatGPT verlangt eine neue Anmeldung: Verbinde das Konto unter „Agent accounts“ neu und versuche es noch einmal.",
+        "not_offered": "Dieses ChatGPT-Konto bietet die GPT-Live-Stimme nicht an.",
+        "limit": "Das Sprachlimit des ChatGPT-Abos ist erreicht. Versuche es später noch einmal.",
+        "network": "Der Sprachdienst war nicht erreichbar, oder die Verbindung wurde getrennt. Versuche es noch einmal.",
+        "unavailable": "Die Stimme hat nicht geantwortet. Versuche es gleich noch einmal.",
+        "sound": "Dieses Gerät hat den Ton nicht erlaubt. Tippe noch einmal, um ihn zu starten.",
+        "in_call": "Es läuft gerade ein Live-Gespräch. Beende es und lass die Antwort dann vorlesen.",
+        "no_text": "Diese Antwort enthält keinen Text zum Vorlesen.",
+        "app": "Die App hat das Vorlesen nicht gestartet. Falls sie gerade aktualisiert wurde, starte sie in den Einstellungen neu und versuche es noch einmal."
+      }
     }
   }
 }

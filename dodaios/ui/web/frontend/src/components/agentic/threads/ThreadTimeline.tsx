@@ -41,6 +41,7 @@ import { compactionInfo, isCompaction } from "@/components/agentchat/compaction"
 import "./threadCompaction.css";
 import { CopyButton, useAnswerMenu, useMessageMenu } from "./threadMessageActions";
 import { liveRows, useFilesInFold, useLiveFold } from "@/kael/threadlook/liveFold"; // kael-hook: live-fold
+import { ReplyReaderButton, useReplyReader } from "@/kael/reader/ReplyReaderButton"; // kael-hook: read-aloud
 
 /**
  * A thread's conversation: the person's messages on the right, the agent's
@@ -976,7 +977,8 @@ export const ThreadTurn = memo(function ThreadTurn({ turn, prompts = "composer",
     [turn.blocks, t, lang, turn.status, pictures, plans],
   );
   const answer = answerText(turn);
-  const menuRef = useAnswerMenu(turn.id, answer, turn.status === "running");
+  const readReply = useReplyReader(turn); // kael-hook: read-aloud
+  const menuRef = useAnswerMenu(turn.id, answer, turn.status === "running", readReply); // kael-hook: read-aloud
   const [workOpen, setWorkOpen] = useState(false);
   const liveFold = useLiveFold(running); // kael-hook: live-fold
   // Finished: every step and thought folds behind one "Worked for …" line; the answer stays.
@@ -1047,7 +1049,7 @@ export const ThreadTurn = memo(function ThreadTurn({ turn, prompts = "composer",
         <div className="flex items-center gap-1.5 pt-1 text-xs text-muted-foreground" data-testid="thread-turn-closing">
           {ending && <span>{ending}</span>}
           {answer && <CopyButton text={answer} label={t("thread_turn.copy_answer")} />}
-          {answer && <ReadAloudButton id={turn.id} text={answer} />}
+          {answer && (readReply ? <ReplyReaderButton id={turn.id} onToggle={readReply} /> : <ReadAloudButton id={turn.id} text={answer} />)}{/* kael-hook: read-aloud */}
         </div>
       </>}
     </div></CallMedia.Provider>;
@@ -1097,7 +1099,7 @@ export const ThreadTurn = memo(function ThreadTurn({ turn, prompts = "composer",
             {receipt}
           </span>}
           {answer && <CopyButton text={answer} label={t("thread_turn.copy_answer")} />}
-          {answer && <ReadAloudButton id={turn.id} text={answer} />}
+          {answer && (readReply ? <ReplyReaderButton id={turn.id} onToggle={readReply} /> : <ReadAloudButton id={turn.id} text={answer} />)}{/* kael-hook: read-aloud */}
         </div>
       </>}
   </div></CallMedia.Provider>;

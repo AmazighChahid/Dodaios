@@ -12615,6 +12615,23 @@
       "confirm": "Vaciar todo",
       "cancel": "Cancelar",
       "failed": "No se pudo vaciar la conversación."
+    },
+    "reader": {
+      "read": "Leer en voz alta",
+      "stop": "Detener la lectura",
+      "loading": "Cargando la voz…",
+      "reading": "Leyendo en voz alta",
+      "error": {
+        "sign_in": "ChatGPT pide iniciar sesión de nuevo: vuelve a conectar la cuenta en las cuentas de agentes e inténtalo otra vez.",
+        "not_offered": "Esta cuenta de ChatGPT no ofrece la voz GPT-Live.",
+        "limit": "Se alcanzó el límite de voz de la suscripción de ChatGPT. Inténtalo más tarde.",
+        "network": "No se pudo contactar con el servicio de voz o se cortó la conexión. Inténtalo de nuevo.",
+        "unavailable": "La voz no respondió. Inténtalo de nuevo en un momento.",
+        "sound": "Este dispositivo no permitió el sonido. Toca otra vez para activarlo.",
+        "in_call": "Hay una llamada en curso. Termínala y luego pide la lectura.",
+        "no_text": "Esta respuesta no tiene texto para leer en voz alta.",
+        "app": "La app no abrió la lectura. Si se acaba de actualizar, reiníciala en Ajustes e inténtalo de nuevo."
+      }
     }
   }
 }

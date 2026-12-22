@@ -33,10 +33,10 @@ export function useMessageMenu(text: string) {
 }
 
 /** Right-click on a finished answer: Copy answer, Read aloud. */
-export function useAnswerMenu(turnId: string, answer: string, running: boolean) {
+export function useAnswerMenu(turnId: string, answer: string, running: boolean, readReply: (() => void) | null = null) { // kael-hook: read-aloud
   const t = useT();
   return useContextActions(answer && !running ? () => [
     { id: "copy-answer", label: t("thread_turn.copy_answer"), icon: Copy, run: () => copyOrThrow(answer) },
-    { id: "read-aloud", label: t("thread_turn.read_aloud"), icon: Volume2, run: () => toggleReadAloud(turnId, answer) },
+    { id: "read-aloud", label: t("thread_turn.read_aloud"), icon: Volume2, run: () => (readReply ? readReply() : toggleReadAloud(turnId, answer)) }, // kael-hook: read-aloud
   ] : null);
 }

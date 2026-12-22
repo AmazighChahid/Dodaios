@@ -12,6 +12,7 @@ from dodaios_kael.patches import (
     kill_all,
     ntfy,
     persistent_sessions,
+    read_aloud,
     remote_files,
     subscription_voices,
     topics,
@@ -26,6 +27,7 @@ def _missions_routes(module: ModuleType) -> None:
 
 PATCHES: dict[str, Callable[[ModuleType], None]] = {
     "dodaios.plugins.realtime.openai_subscription_live": subscription_voices.apply,
+    "dodaios.browser_voice.route": read_aloud.add_route,
     "dodaios.live.tools": french_approval.apply,
     "dodaios.agent_chat.attention": ntfy.apply,
     "dodaios.ui.web.surface_security": persistent_sessions.apply,
