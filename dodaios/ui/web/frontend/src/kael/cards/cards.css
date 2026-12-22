@@ -1,0 +1,48 @@
+/* The voice cards (CardScreen, SwipeCard). */
+.kael-card {
+  /* Up and down scrolls the text; sideways is the card's own gesture. */
+  touch-action: pan-y;
+  transform-origin: 50% 90%;
+  transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 240ms ease;
+  will-change: transform;
+}
+.kael-card[data-dragging="true"] {
+  transition: none;
+  cursor: grabbing;
+}
+.kael-card[data-place="front"] {
+  z-index: 2;
+}
+.kael-card[data-place="behind"] {
+  z-index: 1;
+  transform: translateY(10px) scale(0.95);
+  opacity: 0.5;
+  /* Once out, it takes its place behind without crossing the screen again. */
+  transition: opacity 240ms ease;
+}
+.kael-card[data-place="leaving"] {
+  z-index: 3;
+  opacity: 0;
+}
+.kael-card[data-place="leaving"][data-side="left"] {
+  transform: translateX(-115%) rotate(-10deg);
+}
+.kael-card[data-place="leaving"][data-side="right"] {
+  transform: translateX(115%) rotate(10deg);
+}
+
+/* The microphone's level, written by the meter as --level (0..1). */
+.kael-mic-bar {
+  transform: scaleY(calc(0.18 + var(--level, 0) * var(--share, 1)));
+  transition: transform 90ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kael-card {
+    transition: opacity 120ms linear;
+  }
+  .kael-card[data-place="leaving"],
+  .kael-card[data-place="leaving"][data-side] {
+    transform: none;
+  }
+}

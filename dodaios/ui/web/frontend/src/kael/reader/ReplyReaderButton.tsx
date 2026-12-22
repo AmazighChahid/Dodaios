@@ -4,6 +4,7 @@ import { Loader2, Square, Volume2 } from "lucide-react";
 import type { TurnItem } from "@/components/agentchat/reduce";
 import { ThreadLookContext } from "@/kael/threadlook/liveFold";
 import { useT } from "@/i18n";
+import { useKaelT } from "@/kael/french/useKaelT";
 import { cn } from "@/lib/utils";
 import { finalReply } from "./replyText";
 import { isReading, startReading, stopReading, useReading } from "./replyReader";
@@ -30,7 +31,7 @@ export function useReplyReader(turn: TurnItem): (() => void) | null {
  * a sentence beside it: a phone has no tooltip.
  */
 export function ReplyReaderButton({ id, onToggle }: { id: string; onToggle: () => void }) {
-  const t = useT();
+  const t = useKaelT();
   const { phase, error } = useReading(id);
   // A reply that leaves the screen takes its stop button with it.
   useEffect(() => () => { if (isReading(id)) stopReading(); }, [id]);

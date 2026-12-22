@@ -49,6 +49,7 @@ import { captureComposerDraftTarget, readComposerDraft, useComposerDraft, writeC
 import { useAppshotClaim } from "@/components/agentchat/useAppshotClaim";
 import { PetMark } from "@/components/pets/PetMark";
 import { useVoiceModeSwitch } from "@/components/home/assistantStatus";
+import { useLiveButton } from "@/kael/cards/cardsStore"; // kael-hook: voice-cards
 import { fill, useT } from "@/i18n";
 import { attachFilePasteBridge } from "@/lib/editActions";
 import { cn } from "@/lib/utils";
@@ -184,7 +185,7 @@ export function AgentComposer({ autoFocus = false }: { autoFocus?: boolean }) {
   const loadHealth = useAgentChat((s) => s.loadHealth);
   // Not an aliased narrowing: the IDE branch below still names the surface.
   const minimal: boolean = String(surface) === "jarvis";
-  const voiceMode = useVoiceModeSwitch();
+  const voiceMode = useLiveButton(useVoiceModeSwitch(), store); // kael-hook: voice-cards
 
   // A copy from before paints the picks at once; the fresh read still runs.
   useEffect(() => {

@@ -1,0 +1,71 @@
+{
+  "kael": {
+    "reader": {
+      "read": "Écouter la réponse",
+      "stop": "Arrêter la lecture",
+      "loading": "Je prépare la voix…",
+      "reading": "Lecture en cours",
+      "error": {
+        "sign_in": "ChatGPT demande de te reconnecter, dans les comptes d'agents. Réessaie ensuite.",
+        "not_offered": "Ce compte ChatGPT ne propose pas la voix GPT-Live.",
+        "limit": "La limite de voix de ton abonnement ChatGPT est atteinte. Réessaie plus tard.",
+        "network": "La connexion à la voix a été coupée. Réessaie.",
+        "unavailable": "La voix n'a pas répondu. Réessaie dans un instant.",
+        "sound": "Le son n'a pas pu démarrer. Touche encore une fois pour l'activer.",
+        "in_call": "Un appel est en cours. Termine-le, puis relance la lecture.",
+        "no_text": "Cette réponse n'a pas de texte à lire.",
+        "app": "L'app n'a pas lancé la lecture. Si elle vient d'être mise à jour, redémarre-la dans les réglages."
+      }
+    },
+    "cards": {
+      "title": "Parler avec {name}",
+      "close": "Fermer",
+      "back": "Revenir à {name}",
+      "reply": "Répondre",
+      "listen": "Écouter",
+      "stop": "Arrêter",
+      "loading": "Je prépare la voix…",
+      "reading": "Lecture en cours",
+      "sending": "J'envoie…",
+      "working": "{name} travaille…",
+      "working_more": "{name} travaille encore",
+      "waiting_you": "{name} attend ta réponse",
+      "see_request": "Voir la demande",
+      "opening": "J'ouvre la conversation…",
+      "empty": "Pas encore de réponse. Glisse vers la gauche pour parler à {name}.",
+      "silent": "{name} n'a pas encore répondu. Ferme cet écran pour voir où il en est.",
+      "failed": "{name} n'a pas pu répondre. Glisse vers la gauche pour redemander.",
+      "no_words": "{name} a terminé sans écrire de réponse.",
+      "speak": "Parle, j'écris ce que tu dis.",
+      "edit_hint": "Touche le texte pour le corriger",
+      "edit": "Ton message",
+      "done_editing": "Terminé",
+      "mic_opening": "J'ouvre le micro…",
+      "mic_open": "Je t'écoute",
+      "mic_closing": "J'écris les derniers mots…",
+      "mic_off": "Micro coupé",
+      "mic_on": "Activer le micro",
+      "clear": "Effacer",
+      "send": "Envoyer",
+      "send_failed": "Le message n'est pas parti. Ton texte est toujours là, réessaie.",
+      "heard_nothing": "Je n'ai rien entendu. Parle, puis touche Envoyer.",
+      "topic_question": "Ce message concerne « {title} » ?",
+      "topic_new": "Nouveau sujet",
+      "topic_failed": "Ta réponse n'est pas passée. Réessaie.",
+      "retry": "Réessayer",
+      "mic_error": {
+        "refused": "Le micro est bloqué. Autorise-le pour ce site dans les réglages du navigateur, ou écris ton message.",
+        "missing": "Aucun micro trouvé sur cet appareil. Tu peux écrire ton message.",
+        "busy": "Une autre app utilise le micro. Ferme-la, puis réessaie.",
+        "lost": "Le micro s'est coupé. Réactive-le pour continuer.",
+        "in_call": "Un appel est en cours. Termine-le, puis active le micro.",
+        "sign_in": "ChatGPT demande de te reconnecter, dans les comptes d'agents. En attendant, tu peux écrire.",
+        "not_offered": "Ce compte ChatGPT ne propose pas GPT-Live. Tu peux écrire ton message.",
+        "limit": "La limite de voix de ton abonnement ChatGPT est atteinte. Tu peux écrire ton message.",
+        "network": "La connexion a été coupée. Réactive le micro, ou écris.",
+        "unavailable": "Le micro n'a pas démarré. Réessaie dans un instant, ou écris.",
+        "app": "L'app ne connaît pas encore ce micro : redémarre-la dans les réglages. En attendant, tu peux écrire."
+      }
+    }
+  }
+}

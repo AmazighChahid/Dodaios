@@ -6,7 +6,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 
 import { useEventStore } from "@/store/events";
 import { useHomeStore } from "@/store/home";
-import { useAgentChat } from "@/components/agentchat/AgentChatStoreContext";
+import { useAgentChat, useAgentChatApi } from "@/components/agentchat/AgentChatStoreContext"; // kael-hook: voice-cards (useAgentChatApi)
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ScrollToEndButton } from "@/components/ui/scroll-to-end-button";
 import { scrollViewportOf, useStickToBottom } from "@/hooks/useStickToBottom";
@@ -32,6 +32,8 @@ import { KAEL_CHAT_COLUMN } from "@/kael/layout/chatColumn"; // kael-hook: chat-
 import { CallAuroraSlot } from "@/kael/callaurora/CallAuroraSlot"; // kael-hook: call-aurora
 import { useTopicDecide, useTopicThread } from "@/kael/topics/topicThread"; // kael-hook: topics
 import { ThreadLook } from "@/kael/threadlook/threadLook"; // kael-hook: thread-look
+import { CardsSlot } from "@/kael/cards/CardsSlot"; // kael-hook: voice-cards
+import { usePublishThread } from "@/kael/cards/cardsStore"; // kael-hook: voice-cards
 
 // The one-time introduction after setup (components/onboarding/conversation):
 // it shows only while the backend says it is due, else the greeting.
@@ -162,11 +164,12 @@ export function ChatStage() {
   const assistantName = useEventStore((s) => s.assistantName);
   const surface = useAgentChat((s) => s.surface);
   const sessionId = useAgentChat((s) => s.activeSessionId);
-  return surface === "jarvis" ? (
+  return surface === "jarvis" ? (<>
     <PairConversationBoundary key={sessionId} recipient={{ id: "jarvis", name: assistantName }}>
       <WithRoutineRuns><ChatStageContent /></WithRoutineRuns>
     </PairConversationBoundary>
-  ) : <ChatStageContent />;
+    <CardsSlot />{/* kael-hook: voice-cards */}
+  </>) : <ChatStageContent />;
 }
 
 /** Who runs the front page's routines: the assistant itself. */
@@ -248,6 +251,7 @@ function ChatStageContent() {
       (rule || feedback || edits || review ? decide(approvalId, decision, rule, feedback, edits, review) : decide(approvalId, decision)),
     [decide],
   );
+  usePublishThread(useAgentChatApi(), items, sending || sessionRunning, opening, onDecide); // kael-hook: voice-cards
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const columnRef = useRef<HTMLDivElement | null>(null);

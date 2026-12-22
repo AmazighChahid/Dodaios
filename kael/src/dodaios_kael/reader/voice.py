@@ -25,6 +25,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from dodaios_kael.reader.call import error_code, subscription_call
 from dodaios_kael.reader.script import pieces, unsaid
 
 log = logging.getLogger("dodaios_kael")
@@ -151,7 +152,7 @@ class Reading:
                 await self._audio(event)
             elif not self._asked:
                 if kind in {"error", "session.closed"}:
-                    raise SubscriptionLiveError(_code(event))
+                    raise SubscriptionLiveError(error_code(event))
             elif kind == "session.output_transcript.delta":
                 self._turn_over, self._turn_end = False, None
                 self._partial = str(event.get("transcript") or "")
@@ -166,7 +167,7 @@ class Reading:
             elif kind == "session.delegation.created":
                 log.info("kael reader: the voice asked for a delegation; ignored")
             elif kind in {"error", "session.closed"}:
-                raise SubscriptionLiveError(_code(event))
+                raise SubscriptionLiveError(error_code(event))
 
     async def _audio(self, event: dict[str, Any]) -> None:
         if not self._asked:
@@ -188,11 +189,6 @@ class Reading:
             self._audio_end = max(self._audio_end, float(end))
 
 
-def _code(event: dict[str, Any]) -> str:
-    error = event.get("error")
-    return str(error.get("code") or "provider_error") if isinstance(error, dict) else "connection_lost"
-
-
 async def read(
     config: Any,
     text: str,
@@ -207,32 +203,7 @@ async def read(
     ``answer`` hands the browser the SDP answer, ``connected`` is set once its
     peer is up. Cancelling ends the call.
     """
-    from dodaios.core.protocols import ContinuousVoiceStart
-    from dodaios.live.recovery import connection_permit
-    from dodaios.live.subscription_auth import SubscriptionAuth
-    from dodaios.plugins.realtime import openai_subscription_live as live
-
-    auth = SubscriptionAuth.from_runtime_config(config)
-    try:
-        provider = live.OpenAISubscriptionLiveProvider(
-            credentials=auth.credentials, connection_permit=connection_permit
-        )
-        connection = await provider.open_session(
-            ContinuousVoiceStart(
-                session={
-                    "model": live.SUBSCRIPTION_MODEL,
-                    "instructions": BRIEF,
-                    "audio": {"output": {"voice": config.live.subscription_voice}},
-                },
-                offer_sdp=offer_sdp,
-                on_transport_ready=answer,
-            )
-        )
-        try:
-            async with asyncio.timeout(30):
-                await connected.wait()
-            await Reading(connection, send).run(text)
-        finally:
-            await connection.close()
-    finally:
-        await auth.aclose()
+    async with subscription_call(config, BRIEF, offer_sdp, answer) as connection:
+        async with asyncio.timeout(30):
+            await connected.wait()
+        await Reading(connection, send).run(text)

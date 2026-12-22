@@ -81,7 +81,7 @@ type AudioSessionType = "auto" | "playback";
  * says it plays media. "auto" again afterwards: a page left on "playback"
  * cannot open the microphone, which a call needs. Safari only.
  */
-function audioSession(type: AudioSessionType): void {
+export function audioSession(type: AudioSessionType): void {
   const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
   if (session) session.type = type;
 }
@@ -92,6 +92,30 @@ let context: AudioContext | null = null;
 function unlockedContext(): AudioContext {
   if (!context || context.state === "closed") context = new AudioContext({ sampleRate: RATE });
   return context;
+}
+
+/**
+ * Called inside a tap, for a reading that starts later without one: a reply
+ * that arrives minutes after the tap is still allowed to sound. With the
+ * microphone open the page must not say it plays media, or iOS closes it.
+ */
+export function unlockSound(micOpen = false): void {
+  if (!micOpen) audioSession("playback");
+  try {
+    unlockedContext().resume().catch((error: unknown) => console.info("The sound could not be started.", error));
+  } catch (error) {
+    // The reading itself says so, with a button that tries again.
+    console.info("The sound could not be prepared.", error);
+  }
+}
+
+/** Lets go of a sound that was unlocked and is not reading anything. */
+export function restSound(): void {
+  if (current) return;
+  audioSession("auto");
+  if (context?.state === "running") {
+    context.suspend().catch((error: unknown) => console.info("The audio context could not rest.", error));
+  }
 }
 
 async function soundRuns(ctx: AudioContext, resumed: Promise<void>): Promise<void> {
@@ -302,7 +326,8 @@ class Reading {
 
 let current: Reading | null = null;
 
-function inCall(): boolean {
+/** Whether a live call is on, or on its way: it owns the sound and the microphone. */
+export function inCall(): boolean {
   const { voiceState } = useEventStore.getState();
   return useHomeStore.getState().callPending || (Boolean(voiceState) && voiceState !== "idle" && voiceState !== "error");
 }

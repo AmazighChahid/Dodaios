@@ -10,6 +10,7 @@ from dodaios_kael.patches import (
     client_report,
     french_approval,
     kill_all,
+    listen,
     ntfy,
     persistent_sessions,
     read_aloud,
@@ -17,6 +18,11 @@ from dodaios_kael.patches import (
     subscription_voices,
     topics,
 )
+
+
+def _voice_routes(module: ModuleType) -> None:
+    read_aloud.add_route(module)
+    listen.add_route(module)
 
 
 def _missions_routes(module: ModuleType) -> None:
@@ -27,7 +33,7 @@ def _missions_routes(module: ModuleType) -> None:
 
 PATCHES: dict[str, Callable[[ModuleType], None]] = {
     "dodaios.plugins.realtime.openai_subscription_live": subscription_voices.apply,
-    "dodaios.browser_voice.route": read_aloud.add_route,
+    "dodaios.browser_voice.route": _voice_routes,
     "dodaios.live.tools": french_approval.apply,
     "dodaios.agent_chat.attention": ntfy.apply,
     "dodaios.ui.web.surface_security": persistent_sessions.apply,
