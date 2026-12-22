@@ -10,11 +10,16 @@ function sizeOf(selector: string): string {
   return `${Math.round(box.width)}x${Math.round(box.height)}`;
 }
 
+/** The bundle this page runs. */
+export function buildName(): string {
+  return document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/"]')?.src.split("/").pop() ?? "";
+}
+
 /** What this page measured about itself: which build, how wide, which layout it chose. */
 export function clientNote(): Record<string, unknown> {
   const viewport = window.visualViewport;
   return {
-    build: document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/"]')?.src.split("/").pop() ?? "",
+    build: buildName(),
     phoneLayout: window.matchMedia(PHONE_QUERY).matches,
     innerWidth: window.innerWidth,
     innerHeight: window.innerHeight,
@@ -32,12 +37,21 @@ export function clientNote(): Record<string, unknown> {
   };
 }
 
-/** Sends one note; a failure is silent (the report is a convenience, never a dependency). */
-export async function sendClientNote(): Promise<void> {
+/** Sends one note to `<data dir>/kael/client-reports.jsonl`; whether it got there. */
+export async function postReport(note: Record<string, unknown>): Promise<boolean> {
   try {
-    const body = JSON.stringify(clientNote()).slice(0, NOTE_CHARS);
-    await fetch("/api/missions/kael/client-report", { method: "POST", body, credentials: "same-origin" });
+    const body = JSON.stringify(note);
+    if (body.length > NOTE_CHARS) return false;
+    // `keepalive`: a note that leaves as the page is put away still arrives.
+    const response = await fetch("/api/missions/kael/client-report", { method: "POST", body, credentials: "same-origin", keepalive: true });
+    return response.ok;
   } catch {
-    /* offline or not signed in */
+    // Offline or not signed in: the report is a convenience, the caller may try again.
+    return false;
   }
+}
+
+/** Sends the page's own note; a failure is silent (never a dependency). */
+export async function sendClientNote(): Promise<void> {
+  await postReport(clientNote());
 }

@@ -3,12 +3,13 @@ import { createPortal } from "react-dom";
 import { ArrowLeft, X } from "lucide-react";
 
 import { useKaelT } from "@/kael/french/useKaelT";
-import { isReading, startReading, stopReading, unlockSound, useReading } from "@/kael/reader/replyReader";
+import { isReading, startReading, stopReading, stopReadingForMicrophone, unlockSound, useReading } from "@/kael/reader/replyReader";
 import { useTopicsStore } from "@/kael/topics/topicsStore";
 import type { AgentChatStoreHook } from "@/store/agentChat";
 import { useEventStore } from "@/store/events";
 import { closeCards, useCardsStore } from "./cardsStore";
 import { finishListening, putBack, startListening, stopListening, takeText } from "./dictation";
+import type { OpenedBy } from "./micTrace";
 import { KaelCard, type Blank, type ShownReply } from "./KaelCard";
 import { MyCard } from "./MyCard";
 import { openRequests, openTopicQuestions, readThread, replyWords, type Reply } from "./replies";
@@ -156,13 +157,13 @@ export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
     return () => window.clearTimeout(timer);
   }, [sentAt, busy, sending, topicQuestions.length]);
 
-  const toMine = useCallback((): boolean => {
+  const toMine = useCallback((by: OpenedBy): boolean => {
     if (mine) return false;
-    stopReading();
+    stopReadingForMicrophone();
     setToRead(null);
     setNote(null);
     setMine(true);
-    startListening();
+    startListening(by);
     return true;
   }, [mine]);
 
@@ -217,7 +218,7 @@ export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
       const field = event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable='true'], [data-no-swipe]");
       if (event.key === "Escape") closeCards();
       else if (field) return;
-      else if (event.key === "ArrowLeft") toMine();
+      else if (event.key === "ArrowLeft") toMine("key");
       else if (event.key === "ArrowRight") toKael();
       else return;
       event.preventDefault();
@@ -276,10 +277,10 @@ export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
         </button>
       </header>
       <main className="relative mx-auto min-h-0 w-full max-w-[600px] flex-1 md:max-h-[860px]">
-        <SwipeCard front={!mine} side="left" onLeave={toMine} label={assistantName} testId="kael-cards-kael">
+        <SwipeCard front={!mine} side="left" onLeave={() => toMine("swipe")} label={assistantName} testId="kael-cards-kael">
           <KaelCard t={t} reply={card} blank={blank} workingSince={sentAt ?? openedAt.current} working={busy && !sending}
             requests={requests} topicQuestions={topicQuestions} onDecide={thread?.onDecide ?? NO_DECISION}
-            onListen={() => { if (shown && !isReading(`card:${shown.id}`)) read(shown); }} onStop={stopReading} onReply={toMine} />
+            onListen={() => { if (shown && !isReading(`card:${shown.id}`)) read(shown); }} onStop={stopReading} onReply={() => toMine("reply")} />
         </SwipeCard>
         <SwipeCard front={mine} side="right" onLeave={toKael} label={t("kael.cards.edit")} testId="kael-cards-mine">
           <MyCard t={t} front={mine} busy={finishing} note={note ? t(`kael.cards.${note}`) : null} onSend={() => void send()} />

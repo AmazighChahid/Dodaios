@@ -74,12 +74,13 @@ const LEAD_S = 0.25;
 const OPEN_TIMEOUT_MS = 60_000;
 const SOUND_TIMEOUT_MS = 2_500;
 
-type AudioSessionType = "auto" | "playback";
+type AudioSessionType = "auto" | "playback" | "play-and-record";
 
 /**
  * iOS mutes Web Audio while the ring switch is on silent, unless the page
  * says it plays media. "auto" again afterwards: a page left on "playback"
- * cannot open the microphone, which a call needs. Safari only.
+ * cannot open the microphone, which a call needs. "play-and-record" while the
+ * voice cards listen (`cards/dictation.ts`). Safari only.
  */
 export function audioSession(type: AudioSessionType): void {
   const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
@@ -299,10 +300,15 @@ class Reading {
     }
   };
 
-  /** Silence now, then hang up. */
-  end(): void {
+  /**
+   * Silence now, then hang up. `forMicrophone`: the microphone opens in the
+   * same gesture and sets the page's sound itself; a context going to sleep
+   * under it would only move the device's sound around while it opens.
+   */
+  end(forMicrophone = false): void {
     if (this.over) return;
     this.over = true;
+    endedAt = performance.now();
     if (current === this) current = null;
     document.removeEventListener("visibilitychange", this.onVisible);
     for (const source of this.sources) {
@@ -316,6 +322,7 @@ class Reading {
     this.silence?.source.stop();
     this.silence?.out.stream.getTracks().forEach((track) => track.stop());
     this.wakeLock?.release().catch((error: unknown) => console.info("The screen lock could not be released.", error));
+    if (forMicrophone) return;
     audioSession("auto");
     // Idle, it must not hold the device's sound; the next reading resumes it.
     if (this.ctx.state === "running") {
@@ -325,6 +332,12 @@ class Reading {
 }
 
 let current: Reading | null = null;
+let endedAt: number | null = null;
+
+/** How long ago the last reading ended or was cut, in ms; null when nothing was read yet. */
+export function sinceReading(): number | null {
+  return endedAt === null ? null : Math.round(performance.now() - endedAt);
+}
 
 /** Whether a live call is on, or on its way: it owns the sound and the microphone. */
 export function inCall(): boolean {
@@ -347,6 +360,12 @@ export function isReading(id: string): boolean {
 /** Stops whatever is being read, at once; an error shown goes too. */
 export function stopReading(): void {
   current?.end();
+  if (state !== IDLE) set(IDLE);
+}
+
+/** Cuts the reading because the microphone opens now, in the same gesture. */
+export function stopReadingForMicrophone(): void {
+  current?.end(true);
   if (state !== IDLE) set(IDLE);
 }
 

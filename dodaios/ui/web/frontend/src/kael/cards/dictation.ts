@@ -2,28 +2,30 @@
  * The microphone of the voice cards: what the person says, as text they can correct.
  *
  * The sound goes to GPT-Live over WebRTC and only its transcript comes back
- * (`/ws/kael/listen`, `kael/src/dodaios_kael/ear`). Nothing here sends a
- * message: a pause ends nothing, and the text stays until it is taken.
+ * (`earSession.ts`). Nothing here sends a message: a pause ends nothing, and
+ * the text stays until it is taken.
  *
- * What is said while the session opens is kept by the shipped startup worklet
- * and handed over once it listens, so the person can speak at once.
+ * An iPhone does not open its microphone every time, and says so in many ways:
+ * a request that never answers, an audio context that never runs, a track it
+ * muted, a stream of zeros. So "listening" is what arrives, not what was asked
+ * for: a watch looks at the sound itself, and while there is none it opens the
+ * microphone again, then with a new context, for a few seconds. What was heard
+ * meanwhile is kept and handed to the session that writes it.
  */
 import { useSyncExternalStore } from "react";
 
-import { inCall, audioSession } from "@/kael/reader/replyReader";
-import { mintWsTicket } from "@/lib/ws";
+import { audioSession, inCall, restSound } from "@/kael/reader/replyReader";
 import type { PreparedRealtimeAudio } from "@/lib/realtimeAudioPreparation";
 import { acquireRealtimeAudio, releaseRealtimeAudio } from "@/lib/realtimeAudioPreparation";
 import { useEventStore } from "@/store/events";
 import { useHomeStore } from "@/store/home";
+import { EarSession, type SessionError } from "./earSession";
+import { errorName, MicTrace, type EndedBy, type MicStep, type OpenedBy } from "./micTrace";
 
-export type MicPhase = "off" | "opening" | "listening" | "closing";
+/** `asking`: the browser waits for the person's permission. `recovering`: the sound stopped, it is being brought back. */
+export type MicPhase = "off" | "opening" | "asking" | "listening" | "recovering" | "closing";
 /** Why the microphone is off: the keys of `kael.cards.mic_error` in the locales. */
-export type MicError =
-  | "refused" | "missing" | "busy" | "lost" | "in_call"
-  | "sign_in" | "not_offered" | "limit" | "network" | "unavailable" | "app";
-
-const SERVER_ERRORS: ReadonlySet<string> = new Set<MicError>(["sign_in", "not_offered", "limit", "network", "unavailable"]);
+export type MicError = SessionError | "refused" | "missing" | "busy" | "lost" | "silent" | "no_answer" | "in_call";
 
 export interface DictationState {
   phase: MicPhase;
@@ -71,6 +73,7 @@ export function setWritten(written: string): void {
 export function takeText(): string {
   const text = wholeText(state).trim();
   set({ written: "", live: "" });
+  unwritten = null;
   return text;
 }
 
@@ -86,26 +89,74 @@ class MicFailure extends Error {
 }
 
 function micReason(error: unknown): MicError {
-  const name = error instanceof DOMException ? error.name : "";
+  const name = errorName(error);
   if (name === "NotAllowedError" || name === "SecurityError") return "refused";
   if (name === "NotFoundError" || name === "OverconstrainedError") return "missing";
   if (name === "NotReadableError" || name === "AbortError") return "busy";
   return "unavailable";
 }
+/** Asking again changes nothing: only the person can. */
+const FINAL: ReadonlySet<MicError> = new Set<MicError>(["refused", "missing", "no_answer"]);
+const FINAL_SESSION: ReadonlySet<MicError> = new Set<MicError>(["sign_in", "not_offered", "limit"]);
 
-const AUDIO_TIMEOUT_MS = 10_000;
-const OPEN_TIMEOUT_MS = 60_000;
-/** Louder than this is taken for a voice (0..1, after the browser's own gain control). */
-const VOICE_LEVEL = 0.015;
+const WATCH_MS = 200;
+/** No sound for this long: the card stops saying that it listens. */
+const QUIET_SHOWN_MS = 1_000;
+/** Then what is wrong is replaced: a track the system muted, a context that gives nothing, a stream of zeros. */
+const MUTED_MS = 600;
+const NO_FRAMES_MS = 1_200;
+const ZEROS_MS = 2_500;
+const RETRY_MS = 300;
+/** All of it together; past this the person is told. */
+const NO_SOUND_MS = 8_000;
+const MAX_REPAIRS = 12;
+/** A request without an answer: either the browser asks the person, or it is stuck. */
+const REQUEST_MS = 2_500;
+const PERMISSION_MS = 20_000;
+const MAX_SESSIONS = 5;
+const SESSION_RETRY_MS = 500;
+
+/** Louder than this is taken for a voice (0..1). */
+const VOICE_LEVEL = 0.008;
 /** The microphone is closed: how long the last words are waited for. */
-const LAST_WORDS_READY_MS = 20_000;
+const LAST_WORDS_SENT_MS = 25_000;
 const LAST_WORDS_QUIET_MS = 1_800;
 const LAST_WORDS_MAX_MS = 10_000;
 
-interface Peer {
-  createOffer(stream: MediaStream, startEventRequired: boolean): Promise<string | null>;
-  applyAnswer(sdp: string): Promise<void>;
-  close(): void;
+/** The recording kept in memory for a session that has to start over: 20 ms packets, twenty seconds. */
+interface Packet { at: number; rate: number; pcm: Int16Array }
+const MAX_PACKETS = 1_000;
+/** A session that broke off is heard again from a little before its last finished sentence. */
+const OVERLAP_MS = 500;
+const UNWRITTEN_KEPT_MS = 120_000;
+
+/** What a failed opening recorded and nothing wrote down: the next one writes it. */
+let unwritten: { at: number; packets: Packet[] } | null = null;
+
+/** Without the phone's voice processing: set once that processing gave nothing but zeros. */
+let raw = false;
+
+/** Whether something was recorded, not only the zeros of a mute microphone. */
+function hasSound(packets: Packet[]): boolean {
+  return packets.some(({ pcm }) => pcm.some((sample) => sample !== 0));
+}
+
+function samplesOf(packets: Packet[], rate: number): Float32Array<ArrayBuffer> | null {
+  if (!hasSound(packets)) return null;
+  const lengths = packets.map((packet) => Math.round((packet.pcm.length * rate) / packet.rate));
+  const total = lengths.reduce((sum, length) => sum + length, 0);
+  const samples = new Float32Array(total);
+  let at = 0;
+  packets.forEach(({ pcm }, index) => {
+    const step = pcm.length / lengths[index];
+    for (let i = 0; i < lengths[index]; i++) samples[at + i] = pcm[Math.min(pcm.length - 1, Math.floor(i * step))] / 32768;
+    at += lengths[index];
+  });
+  return samples;
+}
+
+function stop(stream: MediaStream | null): void {
+  stream?.getTracks().forEach((track) => track.stop());
 }
 
 function wait(ms: number): Promise<void> {
@@ -114,142 +165,335 @@ function wait(ms: number): Promise<void> {
 
 /** One opening of the microphone; `end` lets go of all of it, at once and once. */
 class Dictation {
-  over = false;
-  private readonly audio: PreparedRealtimeAudio;
-  private readonly running: Promise<void>;
-  private readonly mic: Promise<MediaStream>;
+  private over = false;
+  private readonly trace: MicTrace;
+  private audio: PreparedRealtimeAudio | null = null;
   private stream: MediaStream | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
-  private analyser: AnalyserNode | null = null;
-  private samples: Float32Array<ArrayBuffer> | null = null;
-  private opening: AudioWorkletNode | null = null;
-  private peer: Peer | null = null;
-  private socket: WebSocket | null = null;
-  private timers: number[] = [];
-  private readonly turns = new Map<string, { text: string; final: boolean }>();
+  private capture: AudioWorkletNode | null = null;
+  private session: EarSession | null = null;
+  private readonly sessions: EarSession[] = [];
+  private packets: Packet[] = [];
+  private step: MicStep | null = null;
+  private readonly watch: number;
+
+  /** The microphone is being opened (again) right now. */
+  private repairing = false;
+  /** The browser waits for the person's answer. */
+  private asking = false;
+  /** Attempts since the last sound, and in all. */
+  private tries = 0;
+  private repairs = 0;
+  /** Sessions in a row that broke off before they had heard everything. */
+  private sessionFails = 0;
+  private lastProblem: MicError = "unavailable";
+  private lastCause: string | null = null;
+
+  /** Moments, on `performance.now()`'s clock. */
+  private since = performance.now();
+  private watchedAt = performance.now();
+  private heldUp = false;
+  private attachedAt = 0;
+  private mutedAt = 0;
+  private frameAt = 0;
+  private soundAt = 0;
+  private voiceAt = 0;
+  private loudness = 0;
+
   /** The part of `heard()` already moved into `written` (the person is editing it). */
   private folded = "";
-  private readyAt = 0;
-  private voiceAt = 0;
-  private heardAt = 0;
   private closingSince: Promise<boolean> | null = null;
 
-  /** Runs inside the gesture: the browser asks for the microphone from there. */
-  constructor() {
-    // A page that says it plays media cannot open the microphone on iOS.
-    audioSession("auto");
-    if (!navigator.mediaDevices?.getUserMedia) throw new MicFailure("missing");
-    this.audio = acquireRealtimeAudio();
-    this.running = this.audio.context.resume();
-    this.running.catch(() => undefined); // Reported by `start`, which awaits it.
-    this.mic = navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: { ideal: 1 }, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
-    // A permission given after the card was left opens nothing.
-    this.mic.then((stream) => { if (this.over) stream.getTracks().forEach((track) => track.stop()); }, () => undefined);
+  /** Runs inside the gesture: the first request for the microphone leaves from there. */
+  constructor(by: OpenedBy) {
+    this.trace = new MicTrace(by);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      this.trace.ended("failed", "missing", "no_media_devices");
+      throw new MicFailure("missing");
+    }
+    if (unwritten && performance.now() - unwritten.at < UNWRITTEN_KEPT_MS) {
+      this.packets = unwritten.packets;
+      this.voiceAt = performance.now();
+    }
+    unwritten = null;
+    this.watch = window.setInterval(this.look, WATCH_MS);
     document.addEventListener("visibilitychange", this.onVisible);
   }
 
-  async start(): Promise<void> {
+  start(): void {
+    void this.bring("start", true, true);
+  }
+
+  // ------------------------------------------------------------ microphone
+
+  /** Opens the microphone, the audio context or both, and connects them. */
+  private async bring(why: string, newStream: boolean, newContext: boolean): Promise<void> {
+    this.repairing = true;
+    const step = this.trace.step(why, raw);
+    this.step = step;
     try {
-      const { context } = this.audio;
-      this.stream = await this.mic.catch((error: unknown) => { throw new MicFailure(micReason(error), { cause: error }); });
-      if (this.over) return;
+      this.detach();
+      if (newStream) {
+        stop(this.stream);
+        this.stream = null;
+        // Said outright, iOS keeps the device's sound on for it instead of
+        // guessing from what plays; a page on "playback" gets no microphone.
+        audioSession(this.tries > 1 ? "auto" : "play-and-record");
+      }
+      if (newContext) {
+        const before = this.audio;
+        this.audio = null;
+        if (before) void releaseRealtimeAudio(before);
+        const next = acquireRealtimeAudio();
+        this.audio = next;
+        next.context.onstatechange = () => {
+          if (this.audio !== next || !this.step) return;
+          this.step.context = next.context.state;
+          if (next.context.state === "running") this.step.running ??= this.trace.now();
+        };
+      }
+      const audio = this.audio;
+      if (!audio) throw new MicFailure("unavailable");
+      const { context } = audio;
+      step.rate = context.sampleRate;
+      this.resume();
+      if (newStream) {
+        const stream = await this.request(step);
+        if (this.over || this.closingSince) stop(stream);
+        else this.stream = stream;
+        if (this.over) return;
+        step.mic = this.trace.now();
+        // Before, WebKit runs a context only for a gesture, and leaves the
+        // promise pending without one; a page that captures needs none.
+        this.resume();
+      }
       await Promise.race([
-        Promise.all([this.audio.loaded, this.running]),
-        wait(AUDIO_TIMEOUT_MS).then(() => { throw new MicFailure("unavailable"); }),
+        audio.loaded,
+        wait(REQUEST_MS).then(() => { throw new MicFailure("unavailable", { cause: new DOMException("The audio worklet did not load.", "TimeoutError") }); }),
       ]);
       if (this.over) return;
-      const out = this.connect(context, this.stream);
-      if (!this.closingSince) set({ phase: "listening" });
-      const [{ RealtimeWebRtcTransport }, ticket] = await Promise.all([import("@/lib/realtimeAudio"), mintWsTicket()]);
-      if (this.over) return;
-      const peer: Peer = new RealtimeWebRtcTransport();
-      this.peer = peer;
-      const offer = await peer.createOffer(out, false);
-      if (this.over) return;
-      if (!offer) throw new MicFailure("unavailable");
-      this.open(offer, ticket);
+      step.worklet = this.trace.now();
+      if (!this.session || this.session.closed || newContext) this.renewSession();
+      if (this.stream && !this.closingSince) this.attach(context, this.stream);
     } catch (error) {
-      this.fail(error);
+      if (this.over) return;
+      const failure = error instanceof MicFailure ? error : new MicFailure("unavailable", { cause: error });
+      step.error = errorName(failure.cause ?? failure);
+      this.lastProblem = failure.reason;
+      this.lastCause = step.error;
+      if (FINAL.has(failure.reason)) { this.fail(failure); return; }
+      console.info("The microphone did not open; trying again.", error);
+      stop(this.stream);
+      this.stream = null;
+    } finally {
+      this.attachedAt = performance.now();
+      this.repairing = false;
     }
   }
 
-  private connect(context: AudioContext, stream: MediaStream): MediaStream {
-    for (const track of stream.getAudioTracks()) {
-      track.onended = () => { if (!this.closingSince) this.fail(new MicFailure("lost")); };
-    }
+  private request(step: MicStep): Promise<MediaStream> {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const settle = (): boolean => {
+        window.clearTimeout(timer);
+        if (this.asking) {
+          // The time the person took to answer is not the microphone's.
+          this.asking = false;
+          this.since = performance.now();
+          if (!this.over && !this.closingSince) this.show(this.soundAt ? "recovering" : "opening");
+        }
+        const first = !settled;
+        settled = true;
+        return first;
+      };
+      const giveUp = (reason: MicError) => {
+        if (settle()) reject(new MicFailure(reason, { cause: new DOMException("The microphone did not answer.", "TimeoutError") }));
+      };
+      let timer = window.setTimeout(() => {
+        if (this.over) return;
+        // Allowed already, and still nothing: stuck. A second request goes through.
+        if (this.trace.permission === "granted") { giveUp("unavailable"); return; }
+        this.asking = true;
+        step.error = "asking";
+        if (!this.closingSince) this.show("asking");
+        timer = window.setTimeout(() => giveUp("no_answer"), PERMISSION_MS);
+      }, REQUEST_MS);
+      navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: { ideal: 1 }, echoCancellation: !raw, noiseSuppression: !raw, autoGainControl: !raw },
+      }).then(
+        (stream) => {
+          // One that comes after it was given up, or after the card was left, opens nothing.
+          if (settle() && !this.over) resolve(stream);
+          else stop(stream);
+        },
+        (error: unknown) => { if (settle()) reject(new MicFailure(micReason(error), { cause: error })); },
+      );
+    });
+  }
+
+  /** Asks the context to run; asked again as long as it does not, since a request can stay without an answer. */
+  private resume(): void {
+    const context = this.audio?.context;
+    if (!context || context.state === "running" || context.state === "closed") return;
+    context.resume().catch((error: unknown) => {
+      if (!this.over && this.audio?.context === context) this.lastCause = errorName(error);
+    });
+  }
+
+  private attach(context: AudioContext, stream: MediaStream): void {
+    const now = performance.now();
+    this.mutedAt = this.frameAt = 0;
     this.source = context.createMediaStreamSource(stream);
-    this.analyser = context.createAnalyser();
-    this.analyser.fftSize = 1024;
-    this.samples = new Float32Array(this.analyser.fftSize);
-    this.opening = new AudioWorkletNode(context, "pcm-startup");
-    this.opening.port.onmessage = (event: MessageEvent<{ type?: string; message?: string }>) => {
-      // It keeps thirty seconds; a session still not open by then will not be.
-      if (event.data.type === "error") this.fail(new MicFailure("network", { cause: event.data.message }));
+    const capture = new AudioWorkletNode(context, "pcm-capture");
+    this.capture = capture;
+    capture.port.onmessage = (event: MessageEvent<ArrayBuffer | { type?: string; rms?: number }>) => {
+      if (this.over || this.capture !== capture) return;
+      if (event.data instanceof ArrayBuffer) {
+        this.packets.push({ at: performance.now(), rate: context.sampleRate, pcm: new Int16Array(event.data) });
+        if (this.packets.length > MAX_PACKETS) this.packets.shift();
+      } else if (event.data.type === "level") this.onLevel(event.data.rms ?? 0);
     };
-    const out = context.createMediaStreamDestination();
-    this.source.connect(this.analyser).connect(this.opening).connect(out);
-    this.timers.push(window.setInterval(() => { if (this.level() > VOICE_LEVEL) this.voiceAt = performance.now(); }, 80));
-    return out.stream;
+    this.source.connect(capture);
+    // Silent; connected so that it runs whatever becomes of the session's own branch.
+    capture.connect(context.destination);
+    if (this.session) this.source.connect(this.session.input);
+    this.attachedAt = now;
+  }
+
+  private detach(): void {
+    if (this.capture) this.capture.port.onmessage = null;
+    this.capture?.disconnect();
+    this.source?.disconnect();
+    this.capture = null;
+    this.source = null;
+    this.loudness = 0;
+  }
+
+  private onLevel(rms: number): void {
+    const now = performance.now();
+    this.frameAt = now;
+    this.loudness = rms;
+    // A microphone in a silent room still gives noise: only zeros are no sound.
+    if (rms <= 0) return;
+    if (this.step && this.step.sound === undefined) this.step.sound = this.trace.now();
+    this.soundAt = now;
+    this.tries = 0;
+    if (rms > VOICE_LEVEL) this.voiceAt = now;
+    this.trace.opened();
+    void this.session?.open();
+    this.show("listening");
+  }
+
+  /** The watch over the sound: what the card says, and what is opened again. */
+  private readonly look = (): void => {
+    const now = performance.now();
+    // Once in a row: timers that are always slow must not stop the watch.
+    const late = !this.heldUp && now - this.watchedAt > WATCH_MS * 4;
+    this.heldUp = late;
+    this.watchedAt = now;
+    if (this.over) return;
+    this.resume();
+    if (this.step && this.audio) this.step.context = this.audio.context.state;
+    // Hidden, the phone takes the sound away; it is looked at again on return.
+    if (this.closingSince || this.asking || document.visibilityState !== "visible") return;
+    // The page itself was held up: what arrived meanwhile has not been read yet.
+    if (late) { this.since = Math.max(this.since, now - NO_SOUND_MS / 2); this.attachedAt = now; return; }
+    if (state.phase === "listening" && now - this.soundAt > QUIET_SHOWN_MS) this.show("recovering");
+    if (now - Math.max(this.since, this.soundAt) > NO_SOUND_MS || this.repairs > MAX_REPAIRS) {
+      this.fail(new MicFailure(this.soundAt ? "lost" : this.stream ? "silent" : this.lastProblem));
+      return;
+    }
+    if (this.repairing) return;
+    const problem = this.problem(now);
+    if (!problem) return;
+    this.lastCause = problem;
+    this.tries += 1;
+    this.repairs += 1;
+    // The processing the phone does on a voice can be what gives zeros.
+    if (problem === "zeros") raw = !raw;
+    // First what seems broken; if that was not it, everything new.
+    void this.bring(problem, problem !== "no_frames" || this.tries > 1, problem === "no_frames" || this.tries > 1);
+  };
+
+  private problem(now: number): string | null {
+    const track = this.stream?.getAudioTracks()[0];
+    if (!track) return now - this.attachedAt > RETRY_MS ? "no_stream" : null;
+    if (track.readyState === "ended") return "ended";
+    if (track.muted) {
+      if (this.step) this.step.muted = true;
+      this.mutedAt ||= now;
+      return now - this.mutedAt > MUTED_MS ? "muted" : null;
+    }
+    this.mutedAt = 0;
+    if (now - Math.max(this.attachedAt, this.frameAt) > NO_FRAMES_MS) return "no_frames";
+    if (now - Math.max(this.attachedAt, this.soundAt) > ZEROS_MS) return "zeros";
+    return null;
+  }
+
+  private show(phase: MicPhase): void {
+    if (this.over || (this.closingSince && phase !== "closing") || state.phase === phase) return;
+    set({ phase });
   }
 
   /** How loud the microphone is now, 0..1. */
   level(): number {
-    if (!this.analyser || !this.samples) return 0;
-    this.analyser.getFloatTimeDomainData(this.samples);
-    let sum = 0;
-    for (const sample of this.samples) sum += sample * sample;
-    return Math.sqrt(sum / this.samples.length);
+    return performance.now() - this.frameAt < QUIET_SHOWN_MS ? this.loudness : 0;
   }
 
-  private open(offer: string, ticket: string | null): void {
-    const scheme = window.location.protocol === "https:" ? "wss" : "ws";
-    const query = ticket ? `?ticket=${encodeURIComponent(ticket)}` : "";
-    const socket = new WebSocket(`${scheme}://${window.location.host}/ws/kael/listen${query}`);
-    this.socket = socket;
-    let opened = false;
-    this.timers.push(window.setTimeout(() => { if (!this.readyAt) this.fail(new MicFailure("network")); }, OPEN_TIMEOUT_MS));
-    socket.onopen = () => {
-      opened = true;
-      socket.send(JSON.stringify({ type: "listen", offer_sdp: offer }));
-    };
-    socket.onmessage = (event: MessageEvent<string>) => {
-      if (this.over) return;
-      try {
-        this.onMessage(JSON.parse(event.data));
-      } catch (error) {
-        this.fail(error);
-      }
-    };
-    // Refused at the door: an app started before this route was installed has none.
-    socket.onclose = () => this.fail(new MicFailure(opened ? "network" : "app"));
-  }
+  // --------------------------------------------------------------- session
 
-  private onMessage(message: { type?: string; sdp?: string; reason?: string; turn?: string; text?: string; final?: boolean }): void {
-    if (message.type === "answer" && message.sdp) {
-      this.peer?.applyAnswer(message.sdp).then(
-        () => { if (!this.over) this.socket?.send(JSON.stringify({ type: "connected" })); },
-        (error: unknown) => this.fail(new MicFailure("network", { cause: error })),
-      );
-    } else if (message.type === "ready") {
-      this.readyAt = performance.now();
-      this.opening?.port.postMessage({ type: "start" });
-    } else if (message.type === "heard" && message.turn) {
-      const before = this.turns.get(message.turn);
-      this.turns.set(message.turn, { text: message.text || before?.text || "", final: message.final === true });
-      this.heardAt = performance.now();
-      // While the text is being edited, the last words join it at the end (`end`).
-      if (!this.folded) set({ live: this.heard() });
-    } else if (message.type === "error") {
-      const reason = message.reason ?? "";
-      this.fail(new MicFailure(SERVER_ERRORS.has(reason) ? (reason as MicError) : "unavailable"));
+  /** A new session on the present context, given what the one before had not written. */
+  private renewSession(): void {
+    const audio = this.audio;
+    if (!audio) return;
+    const { context } = audio;
+    const before = this.session;
+    const brokeOff = before?.closed ?? false;
+    let from = this.packets[0]?.at ?? performance.now();
+    let carried: Float32Array<ArrayBuffer> | null = null;
+    if (before && !before.closed && before.coveredAt) {
+      // It has been sent everything: it only has to finish writing.
+      from = performance.now();
+      before.drain();
+    } else {
+      if (before) from = before.coveredAt ? Math.max(before.from, before.finalAt - OVERLAP_MS) : before.from;
+      carried = samplesOf(this.packets.filter((packet) => packet.at >= from), context.sampleRate);
+      before?.close();
     }
+    const next = new EarSession(context, from, carried, this.trace, () => {
+      // While the text is being edited, the last words join it at the end (`end`).
+      if (!this.over && !this.folded) set({ live: this.heard() });
+    }, this.onSessionFail);
+    if (before && carried) before.replacedBy = next;
+    this.sessions.push(next);
+    this.session = next;
+    this.source?.connect(next.input);
+    if (carried) void next.open(brokeOff ? SESSION_RETRY_MS : 0);
   }
+
+  private readonly onSessionFail = (session: EarSession, reason: SessionError, cause: string): void => {
+    // One that only finished writing takes nothing down with it.
+    if (this.over || session !== this.session) return;
+    this.lastCause = cause;
+    this.sessionFails = session.coveredAt ? 1 : this.sessionFails + 1;
+    if (FINAL_SESSION.has(reason) || this.sessions.length >= MAX_SESSIONS || this.sessionFails > 1) {
+      this.fail(new MicFailure(reason));
+      return;
+    }
+    // While the microphone is being opened, `bring` does it once the context is ready.
+    if (this.repairing) return;
+    try {
+      this.renewSession();
+    } catch (error) {
+      this.fail(new MicFailure(reason, { cause: error }));
+    }
+  };
 
   private heard(): string {
-    return [...this.turns.values()].map((turn) => turn.text).filter(Boolean).join(" ");
+    return this.sessions.map((session) => session.text).filter(Boolean).join(" ");
   }
+
+  // --------------------------------------------------------------- closing
 
   /** The words so far become text the person edits; the last ones are added when they arrive. */
   fold(): void {
@@ -259,66 +503,78 @@ class Dictation {
   }
 
   /** Close the microphone and wait for the last words; whether they all arrived. */
-  finish(): Promise<boolean> {
-    this.closingSince ??= this.lastWords().then((complete) => {
-      this.end();
-      return complete;
-    });
+  finish(by: EndedBy): Promise<boolean> {
+    if (!this.closingSince) {
+      set({ phase: "closing" });
+      this.closingSince = this.lastWords().then((complete) => {
+        this.end(by);
+        return complete;
+      });
+    }
     return this.closingSince;
   }
 
   private async lastWords(): Promise<boolean> {
-    set({ phase: "closing" });
     const closedAt = performance.now();
     // Silence goes on being sent, so the service ends the sentence by itself.
-    this.source?.disconnect();
-    this.stream?.getTracks().forEach((track) => track.stop());
-    if (!this.voiceAt && !this.heardAt) return true;
+    this.detach();
+    stop(this.stream);
+    this.stream = null;
+    if (!hasSound(this.packets)) return true;
     while (!this.over) {
       const now = performance.now();
-      if (!this.readyAt) {
-        if (now - closedAt > LAST_WORDS_READY_MS) { this.fail(new MicFailure("network")); return false; }
+      const covered = this.session?.coveredAt ?? 0;
+      if (!covered) {
+        if (now - closedAt > LAST_WORDS_SENT_MS) { this.fail(new MicFailure("network")); return false; }
       } else {
-        const since = Math.max(closedAt, this.readyAt);
-        const open = [...this.turns.values()].some((turn) => !turn.final);
+        const since = Math.max(closedAt, covered);
+        const heardAt = Math.max(...this.sessions.map((session) => session.heardAt));
+        const writing = this.sessions.some((session) => session.writing);
         // The sentence ended after the last sound of a voice: nothing is missing.
-        if (!open && this.heardAt > this.voiceAt && this.heardAt > this.readyAt && now - this.voiceAt > 500) return true;
-        if (now - Math.max(since, this.heardAt) > LAST_WORDS_QUIET_MS || now - since > LAST_WORDS_MAX_MS) return true;
+        if (!writing && heardAt > this.voiceAt && heardAt > covered && now - this.voiceAt > 500) return true;
+        if (now - Math.max(since, heardAt) > LAST_WORDS_QUIET_MS || now - since > LAST_WORDS_MAX_MS) return true;
       }
       await wait(80);
     }
     return state.error === null;
   }
 
-  private fail(error: unknown): void {
+  private fail(error: MicFailure): void {
     // What a dictation that is over still reports is the noise of its own closing.
     if (this.over) return;
-    console.warn("Dictation failed.", error);
-    this.end();
-    set({ error: error instanceof MicFailure ? error.reason : "unavailable" });
+    console.warn("Dictation failed.", error, this.lastCause);
+    if (this.voiceAt && this.session && !this.session.coveredAt && !this.session.turns.size) {
+      const { from } = this.session;
+      unwritten = { at: performance.now(), packets: this.packets.filter((packet) => packet.at >= from) };
+    }
+    this.end("failed", error.reason);
+    set({ error: error.reason });
+    // The keyboard's own dictation needs the microphone and the sound for itself.
+    restSound();
   }
 
   /** Back on the page: iOS pauses the sound, and may take the microphone, while it is away. */
   private readonly onVisible = (): void => {
     if (this.over || document.visibilityState !== "visible") return;
-    if (this.audio.context.state !== "running") {
-      this.audio.context.resume().catch((error: unknown) => this.fail(new MicFailure("lost", { cause: error })));
-    }
+    this.since = this.attachedAt = this.watchedAt = performance.now();
+    this.mutedAt = 0;
+    this.resume();
   };
 
   /** Microphone off now, call hung up; what was heard is kept as text. */
-  end(): void {
+  end(by: EndedBy, error: MicError | null = null): void {
     if (this.over) return;
     this.over = true;
     if (current === this) current = null;
+    this.trace.ended(by, error, this.lastCause);
+    window.clearInterval(this.watch);
     document.removeEventListener("visibilitychange", this.onVisible);
-    this.timers.forEach((timer) => { window.clearInterval(timer); window.clearTimeout(timer); });
-    this.stream?.getTracks().forEach((track) => { track.onended = null; track.stop(); });
-    this.source?.disconnect();
-    this.opening?.disconnect();
-    this.socket?.close();
-    this.peer?.close();
-    void releaseRealtimeAudio(this.audio);
+    this.detach();
+    stop(this.stream);
+    this.stream = null;
+    this.sessions.forEach((session) => session.close());
+    if (this.audio) void releaseRealtimeAudio(this.audio);
+    audioSession("auto");
     set({ phase: "off", live: "", written: this.withHeard(state.written) });
   }
 
@@ -335,42 +591,47 @@ let current: Dictation | null = null;
 
 function yieldToCall(): void {
   if (!current || !inCall()) return;
-  current.end();
+  current.end("call", "in_call");
   set({ error: "in_call" });
 }
 useEventStore.subscribe(yieldToCall);
 useHomeStore.subscribe(yieldToCall);
 
 /** Opens the microphone, from a gesture; what is said is added to the text. */
-export function startListening(): void {
+export function startListening(by: OpenedBy): void {
+  // Asked again while the browser waits for a permission nobody sees: from the start.
+  if (current && state.phase === "asking") current.end("left");
   if (current) return;
-  if (inCall()) { set({ error: "in_call" }); return; }
+  if (inCall()) { audioSession("auto"); set({ error: "in_call" }); return; }
   try {
-    current = new Dictation();
+    current = new Dictation(by);
   } catch (error) {
     console.warn("Dictation failed.", error);
+    audioSession("auto");
     set({ error: error instanceof MicFailure ? error.reason : "unavailable" });
     return;
   }
   set({ phase: "opening", error: null, live: "" });
-  void current.start();
+  current.start();
 }
 
 /** Closes the microphone at once; the text heard so far stays. */
 export function stopListening(): void {
-  current?.end();
+  current?.end("left");
   if (state.error) set({ error: null });
 }
 
 /** Closes the microphone once its last words are written; false when some may be missing. */
 export function finishListening(): Promise<boolean> {
-  return current ? current.finish() : Promise.resolve(true);
+  return current ? current.finish("sent") : Promise.resolve(true);
 }
 
 /** The person corrects the text: the microphone closes, its last words still arrive. */
 export function editText(): void {
-  current?.fold();
-  void finishListening();
+  if (!current) return;
+  current.fold();
+  // Then the keyboard, whose own dictation needs the sound for itself.
+  void current.finish("edited").then(() => { if (!current) restSound(); });
 }
 
 export function micLevel(): number {

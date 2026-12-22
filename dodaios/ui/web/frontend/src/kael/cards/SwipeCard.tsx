@@ -16,7 +16,8 @@ interface Drag { id: number; x: number; y: number; lastX: number; lastAt: number
 /**
  * One card of the pair. In front, it follows the finger or the mouse sideways
  * and leaves through `side`; the other waits behind it. `onLeave` is called
- * inside the gesture, where a browser still allows sound and microphone.
+ * as the finger lifts; a browser may not count the end of a drag as a gesture
+ * that allows sound, so nothing there depends on it (`dictation.ts`).
  */
 export function SwipeCard({ front, side, onLeave, label, testId, children }: {
   front: boolean;

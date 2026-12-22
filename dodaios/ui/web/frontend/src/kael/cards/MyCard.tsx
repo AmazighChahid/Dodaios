@@ -1,12 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { ArrowUp, Loader2, Mic } from "lucide-react";
+import { ArrowUp, Keyboard, Loader2, Mic } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { editText, micLevel, setWritten, startListening, useDictation, wholeText } from "./dictation";
+import type { OpenedBy } from "./micTrace";
 
 /** Speech is quiet on a linear scale: this brings it into the meter's range. */
 const LEVEL_GAIN = 9;
+/** A keyboard on the screen, with its own dictation key. */
+const TOUCH = "(pointer: coarse)";
+const BIG_BUTTON = "flex min-h-14 w-full touch-manipulation items-center justify-center gap-3 rounded-full px-5 py-2 text-base font-medium active:opacity-80 disabled:opacity-60";
 const BARS = [0.45, 0.75, 1, 0.75, 0.45];
+
+/** What the card says about the microphone while it is not off. */
+const MIC_STATE = {
+  opening: "mic_opening", asking: "mic_asking", listening: "mic_open", recovering: "mic_recovering", closing: "mic_closing",
+} as const;
 
 /** Bars that move with the voice: the sign that the microphone really hears. */
 function Meter() {
@@ -66,17 +75,25 @@ export function MyCard({ t, front, busy, note, onSend }: {
     caret.current = null;
     setEditing(true);
   };
-  const listen = () => {
+  const listen = (by: OpenedBy) => {
     setEditing(false);
-    startListening();
+    startListening(by);
   };
   const listening = phase === "listening";
-  const canSend = !busy && (listening || text.trim() !== "");
+  const canSend = !busy && (listening || phase === "recovering" || text.trim() !== "");
+  // The microphone failed, or waits for a permission: the two ways on, side by side.
+  const stuck = !busy && !editing && (phase === "asking" || (phase === "off" && error !== null));
   const sentence = note ?? (error ? t(`kael.cards.mic_error.${error}`) : null);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col px-5 pb-5 pt-5">
       <div className="flex min-h-0 flex-1 flex-col">
+        {editing && window.matchMedia(TOUCH).matches && (
+          <p data-testid="kael-cards-keyboard-hint" className="flex shrink-0 items-center gap-2 px-1 pb-3 text-base leading-6">
+            <Mic aria-hidden className="h-5 w-5 shrink-0 text-accent" />
+            {t("kael.cards.keyboard_hint")}
+          </p>
+        )}
         {editing ? (
           <textarea
             ref={field}
@@ -132,8 +149,8 @@ export function MyCard({ t, front, busy, note, onSend }: {
 
       <div className={cn("flex flex-col items-center justify-center gap-3 text-center", editing ? "shrink-0" : "min-h-0 flex-1 basis-0")}>
         {sentence && <p role="alert" data-testid="kael-cards-note" className="max-w-sm text-base leading-6 text-destructive">{sentence}</p>}
-        {phase === "off" ? (
-          <button type="button" onClick={listen} disabled={busy} data-testid="kael-cards-mic"
+        {phase === "off" ? !stuck && (
+          <button type="button" onClick={() => listen("button")} disabled={busy} data-testid="kael-cards-mic"
             className="flex h-14 touch-manipulation items-center gap-2 rounded-full border border-border bg-background px-6 text-base font-medium active:bg-secondary disabled:opacity-60">
             <Mic aria-hidden className="h-5 w-5" />
             {t("kael.cards.mic_on")}
@@ -141,8 +158,20 @@ export function MyCard({ t, front, busy, note, onSend }: {
         ) : (
           <p role="status" data-testid="kael-cards-mic-state" data-phase={phase} className="flex h-14 items-center gap-3 text-base text-muted-foreground">
             {listening ? <Meter /> : <Loader2 aria-hidden className="h-5 w-5 animate-spin motion-reduce:animate-none" />}
-            {t(listening ? "kael.cards.mic_open" : phase === "opening" ? "kael.cards.mic_opening" : "kael.cards.mic_closing")}
+            {t(`kael.cards.${MIC_STATE[phase]}`)}
           </p>
+        )}
+        {stuck && (
+          <div className="flex w-full max-w-sm flex-col gap-3">
+            <button type="button" onClick={() => listen("retry")} data-testid="kael-cards-mic-retry" className={cn(BIG_BUTTON, "bg-secondary text-foreground")}>
+              <Mic aria-hidden className="h-5 w-5 shrink-0" />
+              {t("kael.cards.mic_retry")}
+            </button>
+            <button type="button" onClick={edit} data-testid="kael-cards-write" className={cn(BIG_BUTTON, "border border-border bg-background text-foreground")}>
+              <Keyboard aria-hidden className="h-5 w-5 shrink-0" />
+              {t("kael.cards.write_instead")}
+            </button>
+          </div>
         )}
       </div>
     </div>
