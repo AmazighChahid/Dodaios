@@ -6,7 +6,9 @@ Kael patches, with no upstream files changed:
   person's message in the assistant's conversation instead of running in the
   call's own reasoning loop, which has other tools and asks for a spoken yes.
   That loop only words what comes back, without tools. Without a chat service,
-  and on a phone call, the call works as shipped.
+  and on a phone call, the call works as shipped. A new call carries on from the
+  last one: it is told what came of the work asked for before it, and follows
+  what still runs (``livechat/resume.py``).
 * ``dodaios.live.config``: the voice model is told so.
 * ``dodaios.ui.web.live_routes``: files given to the call's composer go with the
   message as the chat's own attachments.
@@ -35,6 +37,7 @@ _uploads: OrderedDict[str, dict[str, Any]] = OrderedDict()
 
 def apply_session(module: ModuleType) -> None:
     """Patch for ``dodaios.live.subscription``."""
+    from dodaios_kael.livechat import resume
     from dodaios_kael.livechat.relay import ChatNews, relay_of
 
     cls = module.SubscriptionLiveVoiceSession
@@ -44,6 +47,8 @@ def apply_session(module: ModuleType) -> None:
     shipped_composer = cls.submit_composer
     shipped_appshot = cls.attach_appshot
     shipped_end = cls.end
+    shipped_start = cls._start
+    shipped_context = cls._take_initial_context
 
     async def _run_client_delegation(self: Any, identifier: str, prompt: str, **kw: Any) -> None:
         relay = relay_of(self)
@@ -102,9 +107,39 @@ def apply_session(module: ModuleType) -> None:
             "language": self._conversation_language or self._language,
         })
 
+    def _take_initial_context(self: Any) -> list[dict]:
+        if not self._shares_desktop_voice:
+            return shipped_context(self)
+        # Read before the history: a call filed in between is there twice, never missing.
+        last = resume.unfiled(resume.chat_of(self.session_id)[1])
+        history = shipped_context(self)
+        try:
+            return resume.context(self.session_id, history, last)
+        except Exception:  # noqa: BLE001 - a call without the record beats no call
+            log.warning("kael live: the work under way is not told to the call", exc_info=True)
+            return [*history, *last]
+
+    async def _start(self: Any, message: dict) -> None:
+        await shipped_start(self, message)
+        if not self._closing and self._shares_desktop_voice:
+            relay_of(self).take_up()
+
     async def end(self: Any, *, reason: str = "client_stop") -> None:
-        relay_of(self).close()
-        await shipped_end(self, reason=reason)
+        relay = relay_of(self)
+        again = relay.closed
+        relay.close()
+        if again or self._ended or self._ledger is None:
+            await shipped_end(self, reason=reason)
+            return
+        try:
+            said = await asyncio.to_thread(self._ledger.transcript, self.session_id)
+            resume.call_ended(self.session_id, relay.chat_id, said)
+        except Exception:  # noqa: BLE001 - the next call finds it in the chat a moment later
+            log.warning("kael live: the words of the call were not handed over", exc_info=True)
+        try:
+            await shipped_end(self, reason=reason)
+        finally:
+            resume.call_filed(self.session_id)
 
     cls._run_client_delegation = _run_client_delegation
     cls._task_report_current = _task_report_current
@@ -113,6 +148,8 @@ def apply_session(module: ModuleType) -> None:
     cls.attach_appshot = attach_appshot
     cls._ask_voice_hangup = _ask_voice_hangup
     cls.end = end
+    cls._start = _start
+    cls._take_initial_context = _take_initial_context
 
 
 def apply_config(module: ModuleType) -> None:

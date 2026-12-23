@@ -20,7 +20,7 @@ from typing import Any, Final
 
 from dodaios.live.tasks import DONE as TASK_DONE
 from dodaios.live.tasks import BackgroundTask
-from dodaios_kael.livechat import record, watch, words
+from dodaios_kael.livechat import record, resume, watch, words
 from dodaios_kael.livechat.watch import Job, Watch
 
 log = logging.getLogger("dodaios_kael")
@@ -90,6 +90,15 @@ class CallRelay:
     def in_use(self) -> bool:
         return self._watch is not None
 
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
+    @property
+    def chat_id(self) -> str:
+        """The conversation the call works in; "" before it was looked up."""
+        return self._main
+
     # ------------------------------------------------------------ the chat
 
     async def _connect(self) -> bool:
@@ -125,6 +134,61 @@ class CallRelay:
             svc.add_event_listener(self._on_event)
             topics.placed.append(self._on_placed)
         return True
+
+    def take_up(self) -> None:
+        """Follow what was asked for before this call: its results are told here too."""
+        task = asyncio.get_running_loop().create_task(self._take_up(), name="kael-live-take-up")
+        _sending.add(task)
+        task.add_done_callback(_sending.discard)
+
+    async def _take_up(self) -> None:
+        try:
+            async with self._lock:
+                if self._closed or not await self._connect():
+                    return
+                assert self._watch is not None
+                for one in await asyncio.to_thread(resume.work, self._svc, self._main):
+                    if one.open and not self._follows(one):
+                        self._follow(one)
+                self._take_up_questions()
+        except Exception:  # noqa: BLE001 - the call works; earlier results stay in the chat
+            log.warning("kael live: the work under way is not followed", exc_info=True)
+
+    def _follows(self, one: resume.Asked) -> bool:
+        """Whether this call posted it itself, before the earlier work was read."""
+        assert self._watch is not None
+        return any(
+            (one.turn_id and job.turn_id == one.turn_id)
+            or (one.queue_id and job.queue_id == one.queue_id)
+            for job in self._watch.jobs
+        )
+
+    def _follow(self, one: resume.Asked) -> None:
+        assert self._watch is not None
+        job = Job(one.text, session_id=one.session_id, turn_id=one.turn_id)
+        self._watch.jobs.append(job)
+        if one.state == resume.AGENTS:
+            job.state = watch.DONE  # its agents' result opens a turn of its own
+        elif one.queue_id:
+            self._watch.place(job, one.session_id, queue_id=one.queue_id)
+        else:
+            self._watch.place(job, one.session_id, turn_id=one.turn_id)
+
+    def _take_up_questions(self) -> None:
+        """Messages that still wait for "topic X or a new subject?"."""
+        from dodaios_kael.topics.store import get_store
+
+        assert self._watch is not None
+        store = get_store()
+        for question in store.pending_questions(self._main):
+            topic = store.topic(question.topic_id)
+            job = Job(question.text)
+            self._watch.jobs.append(job)
+            self._held(job, {
+                "question_id": question.question_id,
+                "title": topic.title if topic is not None else "",
+                "new_title": question.new_title,
+            })
 
     def close(self) -> None:
         """The call ended. What it asked for goes on in the chat."""
