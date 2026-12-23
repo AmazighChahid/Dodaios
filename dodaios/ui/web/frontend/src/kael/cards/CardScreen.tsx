@@ -9,6 +9,7 @@ import type { AgentChatStoreHook } from "@/store/agentChat";
 import { useEventStore } from "@/store/events";
 import { closeCards, useCardsStore } from "./cardsStore";
 import { finishListening, putBack, startListening, stopListening, takeText } from "./dictation";
+import { reserveMicrophone } from "./microphone";
 import type { OpenedBy } from "./micTrace";
 import { KaelCard, type Blank, type ShownReply } from "./KaelCard";
 import { MyCard } from "./MyCard";
@@ -170,6 +171,7 @@ export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
   const toKael = useCallback((): boolean => {
     if (!mine || finishing) return false;
     stopListening();
+    reserveMicrophone();
     unlockSound();
     setNote(null);
     setMine(false);
@@ -189,6 +191,7 @@ export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
       if (useCardsStore.getState().chat !== chat) return;
       const text = takeText();
       if (!text) { setNote("heard_nothing"); return; }
+      reserveMicrophone();
       setMine(false);
       setShown(null);
       setSentAt(Date.now());

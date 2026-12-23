@@ -11,16 +11,22 @@
  * for: a watch looks at the sound itself, and while there is none it opens the
  * microphone again, then with a new context, for a few seconds. What was heard
  * meanwhile is kept and handed to the session that writes it.
+ *
+ * The microphone itself is held by the card screen (`microphone.ts`): here it is
+ * only let hear, and silenced again.
  */
 import { useSyncExternalStore } from "react";
 
 import { audioSession, inCall, restSound } from "@/kael/reader/replyReader";
 import type { PreparedRealtimeAudio } from "@/lib/realtimeAudioPreparation";
-import { acquireRealtimeAudio, releaseRealtimeAudio } from "@/lib/realtimeAudioPreparation";
+import { releaseRealtimeAudio } from "@/lib/realtimeAudioPreparation";
 import { useEventStore } from "@/store/events";
 import { useHomeStore } from "@/store/home";
 import { EarSession, type SessionError } from "./earSession";
 import { errorName, MicTrace, type EndedBy, type MicStep, type OpenedBy } from "./micTrace";
+import {
+  hear, letMicrophoneGo, microphoneReady, openMicrophone, prepareAudio, switchVoiceProcessing, takeAudio, voiceProcessingOff,
+} from "./microphone";
 
 /** `asking`: the browser waits for the person's permission. `recovering`: the sound stopped, it is being brought back. */
 export type MicPhase = "off" | "opening" | "asking" | "listening" | "recovering" | "closing";
@@ -88,7 +94,7 @@ class MicFailure extends Error {
   }
 }
 
-function micReason(error: unknown): MicError {
+export function micReason(error: unknown): MicError {
   const name = errorName(error);
   if (name === "NotAllowedError" || name === "SecurityError") return "refused";
   if (name === "NotFoundError" || name === "OverconstrainedError") return "missing";
@@ -112,6 +118,8 @@ const NO_SOUND_MS = 8_000;
 const MAX_REPAIRS = 12;
 /** A request without an answer: either the browser asks the person, or it is stuck. */
 const REQUEST_MS = 2_500;
+/** The audio code comes from the page's own cache: later than this, the context is stuck. */
+const WORKLET_MS = 1_500;
 const PERMISSION_MS = 20_000;
 const MAX_SESSIONS = 5;
 const SESSION_RETRY_MS = 500;
@@ -133,9 +141,6 @@ const UNWRITTEN_KEPT_MS = 120_000;
 /** What a failed opening recorded and nothing wrote down: the next one writes it. */
 let unwritten: { at: number; packets: Packet[] } | null = null;
 
-/** Without the phone's voice processing: set once that processing gave nothing but zeros. */
-let raw = false;
-
 /** Whether something was recorded, not only the zeros of a mute microphone. */
 function hasSound(packets: Packet[]): boolean {
   return packets.some(({ pcm }) => pcm.some((sample) => sample !== 0));
@@ -153,10 +158,6 @@ function samplesOf(packets: Packet[], rate: number): Float32Array<ArrayBuffer> |
     at += lengths[index];
   });
   return samples;
-}
-
-function stop(stream: MediaStream | null): void {
-  stream?.getTracks().forEach((track) => track.stop());
 }
 
 function wait(ms: number): Promise<void> {
@@ -229,22 +230,17 @@ class Dictation {
   /** Opens the microphone, the audio context or both, and connects them. */
   private async bring(why: string, newStream: boolean, newContext: boolean): Promise<void> {
     this.repairing = true;
-    const step = this.trace.step(why, raw);
+    const step = this.trace.step(why, voiceProcessingOff());
     this.step = step;
     try {
       this.detach();
-      if (newStream) {
-        stop(this.stream);
-        this.stream = null;
-        // Said outright, iOS keeps the device's sound on for it instead of
-        // guessing from what plays; a page on "playback" gets no microphone.
-        audioSession(this.tries > 1 ? "auto" : "play-and-record");
-      }
-      if (newContext) {
+      if (newStream) this.stream = null;
+      const replaced = newContext || !this.audio;
+      if (replaced) {
         const before = this.audio;
         this.audio = null;
         if (before) void releaseRealtimeAudio(before);
-        const next = acquireRealtimeAudio();
+        const next = takeAudio();
         this.audio = next;
         next.context.onstatechange = () => {
           if (this.audio !== next || !this.step) return;
@@ -258,10 +254,12 @@ class Dictation {
       step.rate = context.sampleRate;
       this.resume();
       if (newStream) {
-        const stream = await this.request(step);
-        if (this.over || this.closingSince) stop(stream);
-        else this.stream = stream;
+        // One that was taken away is asked for again anyway; what gave nothing is replaced.
+        const fresh = why !== "start" && why !== "ended" && why !== "muted";
+        step.held = !fresh && microphoneReady();
+        const stream = await this.request(step, fresh);
         if (this.over) return;
+        if (!this.closingSince) this.stream = stream;
         step.mic = this.trace.now();
         // Before, WebKit runs a context only for a gesture, and leaves the
         // promise pending without one; a page that captures needs none.
@@ -269,11 +267,11 @@ class Dictation {
       }
       await Promise.race([
         audio.loaded,
-        wait(REQUEST_MS).then(() => { throw new MicFailure("unavailable", { cause: new DOMException("The audio worklet did not load.", "TimeoutError") }); }),
+        wait(WORKLET_MS).then(() => { throw new MicFailure("unavailable", { cause: new DOMException("The audio worklet did not load.", "TimeoutError") }); }),
       ]);
       if (this.over) return;
       step.worklet = this.trace.now();
-      if (!this.session || this.session.closed || newContext) this.renewSession();
+      if (!this.session || this.session.closed || replaced) this.renewSession();
       if (this.stream && !this.closingSince) this.attach(context, this.stream);
     } catch (error) {
       if (this.over) return;
@@ -283,15 +281,18 @@ class Dictation {
       this.lastCause = step.error;
       if (FINAL.has(failure.reason)) { this.fail(failure); return; }
       console.info("The microphone did not open; trying again.", error);
-      stop(this.stream);
-      this.stream = null;
+      // With the microphone there, it is the context that is stuck: only that one is replaced.
+      if (this.stream && this.audio) {
+        void releaseRealtimeAudio(this.audio);
+        this.audio = null;
+      }
     } finally {
       this.attachedAt = performance.now();
       this.repairing = false;
     }
   }
 
-  private request(step: MicStep): Promise<MediaStream> {
+  private request(step: MicStep, fresh: boolean): Promise<MediaStream> {
     return new Promise((resolve, reject) => {
       let settled = false;
       const settle = (): boolean => {
@@ -318,14 +319,9 @@ class Dictation {
         if (!this.closingSince) this.show("asking");
         timer = window.setTimeout(() => giveUp("no_answer"), PERMISSION_MS);
       }, REQUEST_MS);
-      navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: { ideal: 1 }, echoCancellation: !raw, noiseSuppression: !raw, autoGainControl: !raw },
-      }).then(
-        (stream) => {
-          // One that comes after it was given up, or after the card was left, opens nothing.
-          if (settle() && !this.over) resolve(stream);
-          else stop(stream);
-        },
+      openMicrophone({ fresh, auto: this.tries > 1 }).then(
+        // One that comes after it was given up, or after the card was left, stays silent.
+        (stream) => { if (settle()) resolve(stream); },
         (error: unknown) => { if (settle()) reject(new MicFailure(micReason(error), { cause: error })); },
       );
     });
@@ -343,6 +339,7 @@ class Dictation {
   private attach(context: AudioContext, stream: MediaStream): void {
     const now = performance.now();
     this.mutedAt = this.frameAt = 0;
+    hear(stream, true);
     this.source = context.createMediaStreamSource(stream);
     const capture = new AudioWorkletNode(context, "pcm-capture");
     this.capture = capture;
@@ -366,6 +363,7 @@ class Dictation {
     this.source?.disconnect();
     this.capture = null;
     this.source = null;
+    hear(this.stream, false);
     this.loudness = 0;
   }
 
@@ -410,9 +408,10 @@ class Dictation {
     this.tries += 1;
     this.repairs += 1;
     // The processing the phone does on a voice can be what gives zeros.
-    if (problem === "zeros") raw = !raw;
+    if (problem === "zeros") switchVoiceProcessing();
     // First what seems broken; if that was not it, everything new.
-    void this.bring(problem, problem !== "no_frames" || this.tries > 1, problem === "no_frames" || this.tries > 1);
+    const context = problem === "no_frames" || problem === "no_context";
+    void this.bring(problem, !context || this.tries > 1, context || this.tries > 1);
   };
 
   private problem(now: number): string | null {
@@ -425,6 +424,7 @@ class Dictation {
       return now - this.mutedAt > MUTED_MS ? "muted" : null;
     }
     this.mutedAt = 0;
+    if (!this.capture) return now - this.attachedAt > RETRY_MS ? "no_context" : null;
     if (now - Math.max(this.attachedAt, this.frameAt) > NO_FRAMES_MS) return "no_frames";
     if (now - Math.max(this.attachedAt, this.soundAt) > ZEROS_MS) return "zeros";
     return null;
@@ -506,6 +506,8 @@ class Dictation {
   finish(by: EndedBy): Promise<boolean> {
     if (!this.closingSince) {
       set({ phase: "closing" });
+      // The keyboard comes up now, and its own dictation needs the microphone.
+      if (by === "edited") letMicrophoneGo();
       this.closingSince = this.lastWords().then((complete) => {
         this.end(by);
         return complete;
@@ -518,7 +520,6 @@ class Dictation {
     const closedAt = performance.now();
     // Silence goes on being sent, so the service ends the sentence by itself.
     this.detach();
-    stop(this.stream);
     this.stream = null;
     if (!hasSound(this.packets)) return true;
     while (!this.over) {
@@ -550,6 +551,7 @@ class Dictation {
     this.end("failed", error.reason);
     set({ error: error.reason });
     // The keyboard's own dictation needs the microphone and the sound for itself.
+    letMicrophoneGo();
     restSound();
   }
 
@@ -570,10 +572,10 @@ class Dictation {
     window.clearInterval(this.watch);
     document.removeEventListener("visibilitychange", this.onVisible);
     this.detach();
-    stop(this.stream);
     this.stream = null;
     this.sessions.forEach((session) => session.close());
     if (this.audio) void releaseRealtimeAudio(this.audio);
+    prepareAudio();
     audioSession("auto");
     set({ phase: "off", live: "", written: this.withHeard(state.written) });
   }
@@ -600,7 +602,10 @@ useHomeStore.subscribe(yieldToCall);
 /** Opens the microphone, from a gesture; what is said is added to the text. */
 export function startListening(by: OpenedBy): void {
   // Asked again while the browser waits for a permission nobody sees: from the start.
-  if (current && state.phase === "asking") current.end("left");
+  if (current && state.phase === "asking") {
+    current.end("left");
+    letMicrophoneGo();
+  }
   if (current) return;
   if (inCall()) { audioSession("auto"); set({ error: "in_call" }); return; }
   try {

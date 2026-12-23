@@ -25,9 +25,9 @@ function create(prepared: boolean): PreparedRealtimeAudio {
   try {
     // Suspend immediately, before loading local DSP code. Never resume an
     // idle context; it must neither render nor hold the output device open.
-    const suspended = prepared ? context.suspend() : Promise.resolve();
-    const loaded = Promise.all([suspended, context.audioWorklet.addModule(pcmWorkletUrl)])
-      .then(() => undefined);
+    // Not waited for: Safari leaves it unanswered on a context no gesture has started. kael-hook: prepared-audio
+    if (prepared) void context.suspend().catch(error => console.info("Prepared voice audio was not suspended", error));
+    const loaded = context.audioWorklet.addModule(pcmWorkletUrl);
     return { context, loaded, prepared };
   } catch (error) {
     void context.close().catch(closeError => console.warn("Voice audio cleanup failed", closeError));

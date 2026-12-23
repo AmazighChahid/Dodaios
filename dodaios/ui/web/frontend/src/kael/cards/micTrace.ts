@@ -4,14 +4,15 @@
  * `"report": "mic"`. Times, states and error names only: never a sound, never
  * a word of what was said.
  *
- * One note when sound first arrives (`"stage": "opened"`) and one when the
- * microphone is off again (`"stage": "ended"`), with the same `id`.
+ * One note when the card screen has the microphone (`"stage": "reserved"`), then
+ * for each opening one when sound first arrives (`"opened"`) and one when it is
+ * off again (`"ended"`), with the same `id`.
  */
 import { buildName, postReport } from "@/kael/phone/reportClient";
 import { sinceReading } from "@/kael/reader/replyReader";
 
-/** What opened the microphone. */
-export type OpenedBy = "swipe" | "reply" | "key" | "button" | "retry";
+/** What opened the microphone. `cards`: the card screen, which holds it silent. */
+export type OpenedBy = "swipe" | "reply" | "key" | "button" | "retry" | "cards";
 /** How it went off. */
 export type EndedBy = "sent" | "edited" | "left" | "call" | "failed";
 
@@ -19,6 +20,8 @@ export type EndedBy = "sent" | "edited" | "left" | "call" | "failed";
 export interface MicStep {
   why: string;
   raw: boolean;
+  /** The microphone was held already: nothing had to be asked for. */
+  held?: boolean;
   session?: string;
   mic?: number;
   running?: number;
@@ -128,6 +131,11 @@ export class MicTrace {
     if (this.firstSound !== null) return;
     this.firstSound = this.now();
     this.send("opened", {});
+  }
+
+  /** The device gave the microphone to the card screen; it hears nothing yet. */
+  reserved(): void {
+    this.send("reserved", {});
   }
 
   ended(by: EndedBy, error: string | null, cause: string | null): void {

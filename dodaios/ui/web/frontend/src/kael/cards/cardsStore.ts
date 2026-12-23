@@ -11,9 +11,10 @@ import { create } from "zustand";
 
 import type { Decide } from "@/components/agentic/threads/ThreadTimeline";
 import type { TimelineItem } from "@/components/agentchat/reduce";
-import { restSound, stopReading, unlockSound } from "@/kael/reader/replyReader";
+import { inCall, restSound, stopReading, unlockSound } from "@/kael/reader/replyReader";
 import type { AgentChatStoreHook } from "@/store/agentChat";
 import { stopListening } from "./dictation";
+import { closeMicrophone, reserveMicrophone } from "./microphone";
 
 /**
  * What the composer's round Live button opens. `false` brings the shipped live
@@ -39,8 +40,9 @@ interface CardsState {
 
 export const useCardsStore = create<CardsState>(() => ({ chat: null, thread: null }));
 
-/** Opens the cards, from the tap that also allows the sound of every later reading. */
+/** Opens the cards, from the tap that also allows the microphone and the sound of every later reading. */
 export function openCards(chat: AgentChatStoreHook): void {
+  if (!inCall()) reserveMicrophone();
   unlockSound();
   useCardsStore.setState({ chat, thread: null });
 }
@@ -49,6 +51,7 @@ export function openCards(chat: AgentChatStoreHook): void {
 export function closeCards(): void {
   stopReading();
   stopListening();
+  closeMicrophone();
   restSound();
   useCardsStore.setState({ chat: null, thread: null });
 }

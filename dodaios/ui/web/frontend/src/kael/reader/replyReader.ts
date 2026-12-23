@@ -80,11 +80,25 @@ type AudioSessionType = "auto" | "playback" | "play-and-record";
  * iOS mutes Web Audio while the ring switch is on silent, unless the page
  * says it plays media. "auto" again afterwards: a page left on "playback"
  * cannot open the microphone, which a call needs. "play-and-record" while the
- * voice cards listen (`cards/dictation.ts`). Safari only.
+ * voice cards hold the microphone, whatever a reading asks for (unless
+ * `even`). Safari only.
  */
-export function audioSession(type: AudioSessionType): void {
+export function audioSession(type: AudioSessionType, even = false): void {
   const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-  if (session) session.type = type;
+  const next = heldForMicrophone && !even ? "play-and-record" : type;
+  if (session && session.type !== next) session.type = next;
+}
+
+/** The voice cards hold the microphone (`cards/microphone.ts`). */
+let heldForMicrophone = false;
+
+/**
+ * While the microphone is held, a reading keeps the page's sound as it is: on
+ * "playback" iOS would close it. The ring switch does not mute that sound either.
+ */
+export function holdSessionForMicrophone(held: boolean): void {
+  heldForMicrophone = held;
+  audioSession(held ? "play-and-record" : current ? "playback" : "auto");
 }
 
 /** One context for the page: once a tap has unlocked it, it may sound again without another. */
