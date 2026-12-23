@@ -58,6 +58,31 @@
       "topic_new": "Nouveau sujet",
       "topic_failed": "Ta réponse n'est pas passée. Réessaie.",
       "retry": "Réessayer",
+      "call": {
+        "start": "Conversation",
+        "opening": "J'ouvre la conversation…",
+        "ready": "Tu peux déjà parler, je me connecte…",
+        "speaking": "{name} parle",
+        "reconnecting": "Je rétablis la conversation…",
+        "paused": "En pause",
+        "hang_up": "Raccrocher",
+        "work": "{name} travaille sur",
+        "work_own": "Une tâche en cours",
+        "topic": "Sujet : {title}",
+        "back": "Revenir aux cartes",
+        "error": {
+          "refused": "Le micro est refusé : autorise-le pour ce site dans les réglages du navigateur, puis réessaie.",
+          "missing": "Aucun micro trouvé sur cet appareil.",
+          "busy": "Une autre app utilise le micro : ferme-la, puis réessaie.",
+          "no_answer": "L'appareil n'a pas répondu à la demande de micro.",
+          "in_call": "Un autre appel est déjà en cours : termine-le, puis réessaie.",
+          "sign_in": "ChatGPT demande de te reconnecter, dans les comptes d'agents.",
+          "not_offered": "Ce compte ChatGPT ne propose pas la conversation vocale.",
+          "limit": "La limite de voix de ton abonnement ChatGPT est atteinte pour le moment.",
+          "network": "La connexion a été coupée.",
+          "unavailable": "La conversation n'a pas pu s'ouvrir."
+        }
+      },
       "mic_error": {
         "refused": "L'appareil a refusé le micro. Touche « Réessayer le micro » ; s'il refuse encore, autorise le micro pour ce site dans les réglages du navigateur.",
         "silent": "Le micro est ouvert, mais l'appareil ne donne aucun son. Réessaie.",

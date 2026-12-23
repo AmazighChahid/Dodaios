@@ -13,12 +13,14 @@ import type { Decide } from "@/components/agentic/threads/ThreadTimeline";
 import type { TimelineItem } from "@/components/agentchat/reduce";
 import { inCall, restSound, stopReading, unlockSound } from "@/kael/reader/replyReader";
 import type { AgentChatStoreHook } from "@/store/agentChat";
+import { closeCall } from "./call";
 import { stopListening } from "./dictation";
 import { closeMicrophone, reserveMicrophone } from "./microphone";
 
 /**
- * What the composer's round Live button opens. `false` brings the shipped live
- * call back (`useVoiceModeSwitch`, `CallWindow`): this line is the only one to change.
+ * What the composer's round Live button opens. The cards have the live call too
+ * (their "Conversation" button, `call.ts`); `false` opens the shipped one straight
+ * away (`useVoiceModeSwitch`, `CallWindow`): this line is the only one to change.
  */
 export const LIVE_BUTTON_OPENS_CARDS = true;
 
@@ -47,8 +49,9 @@ export function openCards(chat: AgentChatStoreHook): void {
   useCardsStore.setState({ chat, thread: null });
 }
 
-/** Voice and microphone stop; the chat is as it was. A message not sent is still there next time. */
+/** Voice, conversation and microphone stop; the chat goes on as it was. A message not sent is still there next time. */
 export function closeCards(): void {
+  closeCall();
   stopReading();
   stopListening();
   closeMicrophone();

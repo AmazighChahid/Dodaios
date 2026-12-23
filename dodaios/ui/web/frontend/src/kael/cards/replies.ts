@@ -5,7 +5,7 @@ import { sideThreadMessages } from "@/components/agentchat/SideThread";
 import type { Translate } from "@/components/agentchat/traceEntries";
 import { finalReply } from "@/kael/reader/replyText";
 import { markOf } from "@/kael/topics/topicThread";
-import { TOPIC_QUESTION_NOTICE, type TopicsOverview } from "@/kael/topics/topicsStore";
+import { TOPIC_MESSAGE_NOTICE, TOPIC_QUESTION_NOTICE, type TopicsOverview } from "@/kael/topics/topicsStore";
 import type { AgentChatStoreHook } from "@/store/agentChat";
 
 /** A finished answer of the assistant: a turn, or a side thread's (a message sent while a turn ran). */
@@ -41,6 +41,42 @@ export function readThread(items: readonly TimelineItem[]): { replies: Reply[]; 
     });
   }
   return { replies, running };
+}
+
+/** A request the assistant works on, in the person's words ("" when nobody wrote it). */
+export interface Work { id: string; text: string; sinceMs: number }
+
+/**
+ * Everything under way: the turns and side threads that run and, among what was
+ * asked after `afterMs`, the messages no turn has taken up yet and the requests
+ * whose agents still work after the turn closed.
+ */
+export function openWork(items: readonly TimelineItem[], afterMs: number): Work[] {
+  const running: Work[] = [];
+  const asked = new Map<string, Work[]>();
+  const words = new Map<string, string>();
+  const later = new Map<string, Work>();
+  for (const item of items) {
+    const topic = markOf(item)?.topic ?? "";
+    if (item.type === "turn") {
+      asked.delete(topic);
+      const work = { id: item.id, text: words.get(topic) ?? "", sinceMs: item.startedMs };
+      if (item.status === "running" && !item.provisional) running.push(work);
+      else if (item.background?.length) later.set(work.text, work);
+      continue;
+    }
+    const side = sideThreadOf(item);
+    if (side?.running) running.push({ id: item.id, text: side.item.text, sinceMs: item.tsMs });
+    const message = (item.type === "user" && item.origin !== "control") || (item.type === "notice" && item.kind === TOPIC_MESSAGE_NOTICE);
+    if (!message) continue;
+    const text = item.text.trim();
+    words.set(topic, text);
+    // The result of an earlier request comes back in a turn of its own.
+    if (item.type === "user" && item.origin === "background") later.delete(text);
+    else asked.set(topic, [...asked.get(topic) ?? [], { id: item.id, text, sinceMs: item.tsMs }]);
+  }
+  const waiting = [...[...asked.values()].flat(), ...later.values()].filter((work) => work.sinceMs > afterMs);
+  return [...running, ...waiting].sort((a, b) => a.sinceMs - b.sinceMs);
 }
 
 const texts = new WeakMap<object, string>();

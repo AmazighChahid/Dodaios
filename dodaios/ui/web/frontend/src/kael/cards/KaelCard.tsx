@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { HelpCircle, Loader2, Mic, Square, Volume2 } from "lucide-react";
+import { AudioLines, HelpCircle, Loader2, Mic, Square, Volume2 } from "lucide-react";
 
 import { AgentChatStoreProvider } from "@/components/agentchat/AgentChatStoreContext";
 import { ApprovalActionCard } from "@/components/agentchat/actionCard/ApprovalActionCard";
@@ -67,6 +67,28 @@ function TopicQuestion({ item, t }: { item: NoticeItem; t: T }) {
   );
 }
 
+/** What waits for the person: "topic X or a new subject?", questions, permissions, accesses. */
+export function Asked({ t, requests, topicQuestions, onDecide }: { t: T; requests: Request[]; topicQuestions: NoticeItem[]; onDecide: Thread["onDecide"] }) {
+  return (
+    <div data-no-swipe className="mb-6 flex select-text flex-col gap-3">
+      <p role="status" className="text-lg font-semibold">{t("kael.cards.waiting_you")}</p>
+      {topicQuestions.map((item) => <TopicQuestion key={item.id} item={item} t={t} />)}
+      {requests.map((request) => <RequestCard key={request.block.callId} request={request} onDecide={onDecide} />)}
+    </div>
+  );
+}
+
+/** Starts a spoken conversation; the same button on both cards. */
+export function ConversationButton({ t, onClick, disabled = false }: { t: T; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} data-testid="kael-cards-conversation"
+      className="flex h-16 w-full shrink-0 touch-manipulation items-center justify-center gap-3 rounded-full border border-border bg-secondary px-4 text-lg font-medium text-foreground active:opacity-80 disabled:opacity-60">
+      <AudioLines aria-hidden className="h-6 w-6" />
+      {t("kael.cards.call.start")}
+    </button>
+  );
+}
+
 function RequestCard({ request, onDecide }: { request: Request; onDecide: Thread["onDecide"] }) {
   const { block, store } = request;
   const card = block.credential ? <CredentialCard credential={block.credential} />
@@ -76,7 +98,7 @@ function RequestCard({ request, onDecide }: { request: Request; onDecide: Thread
   return store ? <AgentChatStoreProvider store={store}>{card}</AgentChatStoreProvider> : card;
 }
 
-function Clock({ since }: { since: number }) {
+export function Clock({ since }: { since: number }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -90,7 +112,7 @@ function Clock({ since }: { since: number }) {
  * The assistant's card: the reply as the chat shows it, while GPT-Live reads
  * it; or what it is doing, or what it needs from the person.
  */
-export function KaelCard({ t, reply, blank, workingSince, working, requests, topicQuestions, onDecide, onListen, onStop, onReply }: {
+export function KaelCard({ t, reply, blank, workingSince, working, requests, topicQuestions, onDecide, onListen, onStop, onReply, onConverse }: {
   t: T;
   reply: ShownReply | null;
   blank: Blank;
@@ -103,6 +125,7 @@ export function KaelCard({ t, reply, blank, workingSince, working, requests, top
   onListen: () => void;
   onStop: () => void;
   onReply: () => void;
+  onConverse: () => void;
 }) {
   const { phase, error } = useReading(reply ? `card:${reply.id}` : "");
   const scroller = useRef<HTMLDivElement>(null);
@@ -119,13 +142,7 @@ export function KaelCard({ t, reply, blank, workingSince, working, requests, top
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={scroller} data-testid="kael-cards-reply" className="scrollbar-jarvis min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6">
-        {asked > 0 && (
-          <div data-no-swipe className="mb-6 flex select-text flex-col gap-3">
-            <p role="status" className="text-lg font-semibold">{t("kael.cards.waiting_you")}</p>
-            {topicQuestions.map((item) => <TopicQuestion key={item.id} item={item} t={t} />)}
-            {requests.map((request) => <RequestCard key={request.block.callId} request={request} onDecide={onDecide} />)}
-          </div>
-        )}
+        {asked > 0 && <Asked t={t} requests={requests} topicQuestions={topicQuestions} onDecide={onDecide} />}
         {reply ? (
           reply.words
             ? <div className={cn(REPLY_PROSE, "text-[18px] leading-[29px]")}><ChatMarkdown text={reply.words} /></div>
@@ -164,6 +181,7 @@ export function KaelCard({ t, reply, blank, workingSince, working, requests, top
             {t("kael.cards.reply")}
           </button>
         </div>
+        <ConversationButton t={t} onClick={onConverse} />
       </div>
     </div>
   );

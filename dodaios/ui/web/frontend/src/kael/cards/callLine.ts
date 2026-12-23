@@ -1,0 +1,32 @@
+/**
+ * What the shipped live call (`lib/realtimeAudio.ts`) asks of, and tells, the
+ * conversation of the voice cards. Nothing while no conversation runs, so any
+ * other live call goes on as shipped. No import: that file is part of the page's
+ * first load.
+ */
+export interface CallLine {
+  /** The microphone the card screen holds, or null: the call asks for its own. */
+  microphone(): Promise<MediaStream> | null;
+  /** A step of the opening is reached. */
+  mark(phase: string): void;
+  /** The call could not open, with the cause itself. */
+  failed(error: unknown): void;
+}
+
+let line: CallLine | null = null;
+
+export function setCallLine(next: CallLine | null): void {
+  line = next;
+}
+
+export function callMicrophone(): Promise<MediaStream> | null {
+  return line?.microphone() ?? null;
+}
+
+export function callMark(phase: string): void {
+  line?.mark(phase);
+}
+
+export function callFailed(error: unknown): void {
+  line?.failed(error);
+}

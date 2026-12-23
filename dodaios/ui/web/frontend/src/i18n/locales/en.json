@@ -12674,6 +12674,31 @@
       "topic_new": "New subject",
       "topic_failed": "The answer was not saved. Try again.",
       "retry": "Try again",
+      "call": {
+        "start": "Conversation",
+        "opening": "Opening the conversation…",
+        "ready": "You can speak already, I'm connecting…",
+        "speaking": "{name} is speaking",
+        "reconnecting": "Getting the conversation back…",
+        "paused": "Paused",
+        "hang_up": "Hang up",
+        "work": "{name} is working on",
+        "work_own": "A task under way",
+        "topic": "Topic: {title}",
+        "back": "Back to the cards",
+        "error": {
+          "refused": "The microphone is refused: allow it for this site in the browser's settings, then try again.",
+          "missing": "No microphone was found on this device.",
+          "busy": "Another app is using the microphone: close it, then try again.",
+          "no_answer": "The device did not answer the request for the microphone.",
+          "in_call": "Another call is in progress: end it, then try again.",
+          "sign_in": "ChatGPT asks you to sign in again, in Agent accounts.",
+          "not_offered": "This ChatGPT account does not offer spoken conversation.",
+          "limit": "The voice limit of the ChatGPT subscription is reached for now.",
+          "network": "The connection was cut.",
+          "unavailable": "The conversation could not open."
+        }
+      },
       "mic_error": {
         "refused": "The device refused the microphone. Tap “Try the microphone again”; if it still refuses, allow the microphone for this site in the browser's settings.",
         "silent": "The microphone is open but the device gives no sound. Try again.",

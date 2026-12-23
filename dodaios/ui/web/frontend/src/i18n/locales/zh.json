@@ -12674,6 +12674,31 @@
       "topic_new": "新话题",
       "topic_failed": "回答未保存，请重试。",
       "retry": "重试",
+      "call": {
+        "start": "对话",
+        "opening": "正在打开对话…",
+        "ready": "你可以开始说话了，我正在连接…",
+        "speaking": "{name} 正在说话",
+        "reconnecting": "正在恢复对话…",
+        "paused": "已暂停",
+        "hang_up": "挂断",
+        "work": "{name} 正在处理",
+        "work_own": "进行中的任务",
+        "topic": "主题：{title}",
+        "back": "返回卡片",
+        "error": {
+          "refused": "麦克风被拒绝：请在浏览器设置中允许此网站使用麦克风，然后重试。",
+          "missing": "此设备上没有找到麦克风。",
+          "busy": "其他应用正在使用麦克风：请关闭它后重试。",
+          "no_answer": "设备没有回应麦克风请求。",
+          "in_call": "已有其他通话正在进行：请先结束它，然后重试。",
+          "sign_in": "ChatGPT 要求重新登录：请前往代理账户。",
+          "not_offered": "此 ChatGPT 账户不提供语音对话。",
+          "limit": "ChatGPT 订阅的语音额度暂时已用完。",
+          "network": "连接已中断。",
+          "unavailable": "无法打开对话。"
+        }
+      },
       "mic_error": {
         "refused": "设备拒绝了麦克风。请点按“重试麦克风”；如果仍被拒绝，请在浏览器设置中允许此网站使用麦克风。",
         "silent": "麦克风已打开，但设备没有提供声音。请重试。",

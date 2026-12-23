@@ -56,6 +56,14 @@ export function hear(held: MediaStream | null, on: boolean): void {
   held?.getAudioTracks().forEach((track) => { track.enabled = on; });
 }
 
+/** For a conversation: the held microphone, its own to stop; null when it has to ask for one. */
+export function microphoneForCall(): Promise<MediaStream> | null {
+  if (raw || !usable(stream)) return null;
+  const copy = stream.clone();
+  hear(copy, true);
+  return Promise.resolve(copy);
+}
+
 function ask(auto: boolean): Promise<MediaStream> {
   newest += 1;
   const mine = newest;

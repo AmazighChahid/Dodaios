@@ -12674,6 +12674,31 @@
       "topic_new": "Novo assunto",
       "topic_failed": "A resposta não foi guardada. Tente novamente.",
       "retry": "Tentar novamente",
+      "call": {
+        "start": "Conversa",
+        "opening": "A abrir a conversa…",
+        "ready": "Já pode falar, estou a ligar-me…",
+        "speaking": "{name} está a falar",
+        "reconnecting": "A recuperar a conversa…",
+        "paused": "Em pausa",
+        "hang_up": "Desligar",
+        "work": "{name} está a trabalhar em",
+        "work_own": "Uma tarefa em curso",
+        "topic": "Tema: {title}",
+        "back": "Voltar aos cartões",
+        "error": {
+          "refused": "O microfone está bloqueado: autorize-o para este site nas definições do navegador e tente novamente.",
+          "missing": "Não foi encontrado nenhum microfone neste dispositivo.",
+          "busy": "Outra app está a usar o microfone: feche-a e tente novamente.",
+          "no_answer": "O dispositivo não respondeu ao pedido do microfone.",
+          "in_call": "Já há outra chamada em curso: termine-a e tente novamente.",
+          "sign_in": "O ChatGPT pede um novo início de sessão, em Contas de agentes.",
+          "not_offered": "Esta conta ChatGPT não oferece a conversa falada.",
+          "limit": "O limite de voz da subscrição ChatGPT foi atingido por agora.",
+          "network": "A ligação foi cortada.",
+          "unavailable": "Não foi possível abrir a conversa."
+        }
+      },
       "mic_error": {
         "refused": "O dispositivo recusou o microfone. Toque em «Tentar o microfone de novo»; se voltar a recusar, autorize-o para este site nas definições do navegador.",
         "silent": "O microfone está aberto, mas o dispositivo não dá nenhum som. Tente novamente.",

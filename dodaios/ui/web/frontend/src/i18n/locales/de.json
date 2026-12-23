@@ -12674,6 +12674,31 @@
       "topic_new": "Neues Thema",
       "topic_failed": "Die Antwort wurde nicht gespeichert. Versuche es erneut.",
       "retry": "Erneut versuchen",
+      "call": {
+        "start": "Gespräch",
+        "opening": "Das Gespräch wird geöffnet…",
+        "ready": "Du kannst schon sprechen, ich verbinde mich…",
+        "speaking": "{name} spricht",
+        "reconnecting": "Das Gespräch wird wiederhergestellt…",
+        "paused": "Pausiert",
+        "hang_up": "Auflegen",
+        "work": "{name} arbeitet:",
+        "work_own": "Eine laufende Aufgabe",
+        "topic": "Thema: {title}",
+        "back": "Zurück zu den Karten",
+        "error": {
+          "refused": "Das Mikrofon ist gesperrt: Erlaube es für diese Seite in den Browser-Einstellungen und versuche es erneut.",
+          "missing": "Auf diesem Gerät wurde kein Mikrofon gefunden.",
+          "busy": "Eine andere App nutzt das Mikrofon: Schließe sie und versuche es erneut.",
+          "no_answer": "Das Gerät hat auf die Mikrofon-Anfrage nicht geantwortet.",
+          "in_call": "Es läuft schon ein anderes Gespräch: Beende es und versuche es erneut.",
+          "sign_in": "ChatGPT verlangt eine neue Anmeldung, unter Agentenkonten.",
+          "not_offered": "Dieses ChatGPT-Konto bietet kein gesprochenes Gespräch an.",
+          "limit": "Das Sprachlimit des ChatGPT-Abos ist vorerst erreicht.",
+          "network": "Die Verbindung wurde unterbrochen.",
+          "unavailable": "Das Gespräch konnte nicht geöffnet werden."
+        }
+      },
       "mic_error": {
         "refused": "Das Gerät hat das Mikrofon verweigert. Tippe auf „Mikrofon erneut versuchen“; wird es wieder verweigert, erlaube es für diese Seite in den Browser-Einstellungen.",
         "silent": "Das Mikrofon ist offen, aber das Gerät liefert keinen Ton. Versuche es erneut.",

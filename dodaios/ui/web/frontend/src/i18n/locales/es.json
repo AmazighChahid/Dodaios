@@ -12674,6 +12674,31 @@
       "topic_new": "Tema nuevo",
       "topic_failed": "La respuesta no se guardó. Inténtalo de nuevo.",
       "retry": "Reintentar",
+      "call": {
+        "start": "Conversación",
+        "opening": "Abriendo la conversación…",
+        "ready": "Ya puedes hablar, me estoy conectando…",
+        "speaking": "{name} está hablando",
+        "reconnecting": "Recuperando la conversación…",
+        "paused": "En pausa",
+        "hang_up": "Colgar",
+        "work": "{name} trabaja en",
+        "work_own": "Una tarea en curso",
+        "topic": "Tema: {title}",
+        "back": "Volver a las tarjetas",
+        "error": {
+          "refused": "El micrófono está bloqueado: permítelo para este sitio en los ajustes del navegador y vuelve a intentarlo.",
+          "missing": "No se encontró ningún micrófono en este dispositivo.",
+          "busy": "Otra app usa el micrófono: ciérrala y vuelve a intentarlo.",
+          "no_answer": "El dispositivo no respondió a la petición del micrófono.",
+          "in_call": "Ya hay otra llamada en curso: termínala y vuelve a intentarlo.",
+          "sign_in": "ChatGPT pide que inicies sesión otra vez, en Cuentas de agentes.",
+          "not_offered": "Esta cuenta de ChatGPT no ofrece la conversación hablada.",
+          "limit": "Se alcanzó por ahora el límite de voz de la suscripción de ChatGPT.",
+          "network": "Se cortó la conexión.",
+          "unavailable": "No se pudo abrir la conversación."
+        }
+      },
       "mic_error": {
         "refused": "El dispositivo rechazó el micrófono. Toca «Reintentar el micrófono»; si vuelve a rechazarlo, permítelo para este sitio en los ajustes del navegador.",
         "silent": "El micrófono está abierto, pero el dispositivo no da ningún sonido. Inténtalo de nuevo.",

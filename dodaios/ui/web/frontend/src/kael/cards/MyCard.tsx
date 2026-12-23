@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { ArrowUp, Keyboard, Loader2, Mic } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { ConversationButton } from "./KaelCard";
 import { editText, micLevel, setWritten, startListening, useDictation, wholeText } from "./dictation";
 import type { OpenedBy } from "./micTrace";
 
@@ -40,7 +41,7 @@ function Meter() {
  * middle, the microphone below. A pause sends nothing; a tap on the text
  * closes the microphone and lets it be corrected.
  */
-export function MyCard({ t, front, busy, note, onSend }: {
+export function MyCard({ t, front, busy, note, onSend, onConverse }: {
   t: (key: string) => string;
   front: boolean;
   /** The last words are being written, or the message leaves. */
@@ -48,6 +49,7 @@ export function MyCard({ t, front, busy, note, onSend }: {
   /** A sentence about the last attempt to send, or null. */
   note: string | null;
   onSend: () => void;
+  onConverse: () => void;
 }) {
   const dictation = useDictation();
   const { phase, error, written } = dictation;
@@ -174,6 +176,8 @@ export function MyCard({ t, front, busy, note, onSend }: {
           </div>
         )}
       </div>
+      {/* The keyboard takes half the screen: the text keeps what is left. */}
+      {!editing && <div className="shrink-0 pt-3"><ConversationButton t={t} onClick={onConverse} disabled={busy} /></div>}
     </div>
   );
 }

@@ -46,3 +46,14 @@
     transform: none;
   }
 }
+
+/* The conversation's sign: it breathes with whoever speaks, from the same --level. */
+.kael-call-ring {
+  transform: scale(calc(1 + var(--level, 0) * 0.4));
+  transition: transform 110ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kael-call-ring {
+    transform: none;
+  }
+}

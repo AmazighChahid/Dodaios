@@ -16,6 +16,7 @@ import { LivePlaybackMarker } from "./livePlaybackMarker";
 import { TimedAudioFrame, TimedTextFrame, TimedSpeechTracker } from "./timedSpeech";
 import { acquireRealtimeAudio, releaseRealtimeAudio, type PreparedRealtimeAudio } from "./realtimeAudioPreparation";
 import { translate } from "@/i18n";
+import { callFailed, callMark, callMicrophone } from "@/kael/cards/callLine"; // kael-hook: conversation
 
 export function buildAudioSocketUrl(ticket?: string | null): string {
   const proto = window.location.protocol === "https:" ? "wss" : "ws";
@@ -482,6 +483,7 @@ export class RealtimeAudioClient {
     if (phase in this.startupMarks || this.reconnecting || this.intentionalClose) return;
     this.startupMarks[phase] = Math.round(performance.now() - this.startupAt);
     console.info(`Voice startup phase=${phase} elapsed_ms=${this.startupMarks[phase]}`);
+    callMark(phase); // kael-hook: conversation
     if (this.ws?.readyState === WebSocket.OPEN) {
       // A new frontend can load before its backend restarts. Older servers
       // bound each message to their smaller phase allowlist; flush early
@@ -643,7 +645,7 @@ export class RealtimeAudioClient {
       // Observed again below, but a rejected worklet must not become an
       // unhandled rejection while a permission prompt holds getUserMedia.
       void workletReady.catch(() => undefined);
-      const micReady = navigator.mediaDevices.getUserMedia({
+      const micReady = callMicrophone() /* kael-hook: conversation */ ?? navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: { ideal: 1 },
           echoCancellation: true,
@@ -796,6 +798,7 @@ export class RealtimeAudioClient {
       this.ws.binaryType = "arraybuffer";
       await this.waitUntilReady(this.ws);
     } catch (error) {
+      callFailed(error); // kael-hook: conversation
       localStartupAbort.abort();
       await this.teardown(false);
       throw error instanceof Error ? error : new Error(String(error));
