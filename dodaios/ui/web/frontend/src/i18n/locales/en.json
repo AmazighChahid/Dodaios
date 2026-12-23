@@ -12676,16 +12676,19 @@
       "retry": "Try again",
       "call": {
         "start": "Conversation",
-        "opening": "Opening the conversation…",
-        "ready": "You can speak already, I'm connecting…",
-        "speaking": "{name} is speaking",
-        "reconnecting": "Getting the conversation back…",
-        "paused": "Paused",
         "hang_up": "Hang up",
-        "work": "{name} is working on",
         "work_own": "A task under way",
         "topic": "Topic: {title}",
-        "back": "Back to the cards",
+        "cards": "Reading and dictation",
+        "more": "+ {count} more",
+        "me": {
+          "off": "Microphone off",
+          "opening": "Opening the microphone…",
+          "heard": "Speak, I hear you",
+          "live": "I'm listening",
+          "reconnecting": "Reconnecting…",
+          "paused": "Paused"
+        },
         "error": {
           "refused": "The microphone is refused: allow it for this site in the browser's settings, then try again.",
           "missing": "No microphone was found on this device.",

@@ -60,16 +60,19 @@
       "retry": "Réessayer",
       "call": {
         "start": "Conversation",
-        "opening": "J'ouvre la conversation…",
-        "ready": "Tu peux déjà parler, je me connecte…",
-        "speaking": "{name} parle",
-        "reconnecting": "Je rétablis la conversation…",
-        "paused": "En pause",
         "hang_up": "Raccrocher",
-        "work": "{name} travaille sur",
         "work_own": "Une tâche en cours",
         "topic": "Sujet : {title}",
-        "back": "Revenir aux cartes",
+        "cards": "Lecture et dictée",
+        "more": "+ {count} autres",
+        "me": {
+          "off": "Micro coupé",
+          "opening": "J'ouvre le micro…",
+          "heard": "Parle, je t'entends",
+          "live": "Je t'écoute",
+          "reconnecting": "Je me reconnecte…",
+          "paused": "En pause"
+        },
         "error": {
           "refused": "Le micro est refusé : autorise-le pour ce site dans les réglages du navigateur, puis réessaie.",
           "missing": "Aucun micro trouvé sur cet appareil.",

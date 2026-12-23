@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft, GalleryHorizontalEnd, X } from "lucide-react";
 
 import { useKaelT } from "@/kael/french/useKaelT";
 import { isReading, startReading, stopReading, stopReadingForMicrophone, unlockSound, useReading } from "@/kael/reader/replyReader";
 import { useTopicsStore } from "@/kael/topics/topicsStore";
+import { setReloadHold } from "@/lib/reloadHold";
 import type { AgentChatStoreHook } from "@/store/agentChat";
 import { useEventStore } from "@/store/events";
 import { leaveCall, startCall, useCallStore } from "./call";
 import { CallCard } from "./CallCard";
-import { closeCards, useCardsStore } from "./cardsStore";
+import { closeCards, showCall, showCards, useCardsStore } from "./cardsStore";
 import { finishListening, putBack, startListening, stopListening, takeText } from "./dictation";
 import { reserveMicrophone } from "./microphone";
 import type { OpenedBy } from "./micTrace";
@@ -65,11 +66,12 @@ function useVisible(): boolean {
 }
 
 /**
- * The voice cards over the whole screen (`cardsStore`): the assistant's card,
- * read aloud by itself, and the person's, with the microphone. Left goes to
- * the microphone, right comes back; the arrow keys and the mouse do the same.
- * Everything said goes through the chat's own `send`, as if typed. A tap on
- * "Conversation" puts the live call in their place until it ends (`call.ts`).
+ * The voice screen over the whole page (`cardsStore`). It opens on the
+ * conversation (`CallCard.tsx`), which stays there when the call is hung up. A
+ * small button leads to the cards: the assistant's, read aloud by itself, and
+ * the person's, with the microphone. Left goes to the microphone, right comes
+ * back; the arrow keys and the mouse do the same. What is said on them goes
+ * through the chat's own `send`, as if typed. "Conversation" comes back from them.
  */
 export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
   const t = useKaelT();
@@ -81,10 +83,8 @@ export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
   const { replies, running } = useMemo(() => readThread(items), [items]);
   const requests = useMemo(() => openRequests(items), [items]);
   const topicQuestions = useMemo(() => openTopicQuestions(items, overview), [items, overview]);
-  const calling = useCallStore((s) => s.phase !== "off");
-  const callStartedMs = useCallStore((s) => s.startedMs);
-  const callFailed = useCallStore((s) => s.phase === "failed");
-  const work = useMemo(() => (calling ? openWork(items, callStartedMs - CLOCK_ROOM_MS) : NOTHING), [calling, items, callStartedMs]);
+  const calling = useCardsStore((s) => s.mode === "call");
+  const callOn = useCallStore((s) => s.phase === "opening" || s.phase === "live");
   const visible = useVisible();
   useAwake();
 
@@ -102,6 +102,7 @@ export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
   const [silent, setSilent] = useState(false);
   const [started, setStarted] = useState(false);
   const openedAt = useRef(Date.now());
+  const work = useMemo(() => (calling ? openWork(items, openedAt.current - CLOCK_ROOM_MS) : NOTHING), [calling, items]);
   const known = useRef(new Set<string>());
   const seenRunning = useRef(new Set<string>());
   const sendingNow = useRef(false);
@@ -121,10 +122,17 @@ export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
     for (let index = replies.length - 1; index >= 0; index -= 1) {
       if (!words(replies[index])) continue;
       setShown(replies[index]);
-      setToRead(replies[index]);
+      // In the conversation the voice is the call's.
+      if (!calling) setToRead(replies[index]);
       return;
     }
-  }, [started, thread, replies, words]);
+  }, [started, thread, replies, words, calling]);
+
+  // A new version of the page waits until the conversation is left: it would cut the call, or the drive.
+  useEffect(() => {
+    setReloadHold("kael-conversation", calling);
+    return () => setReloadHold("kael-conversation", false);
+  }, [calling]);
 
   // Replies that end from now on wait their turn; older ones that load late do not count.
   useEffect(() => {
@@ -199,13 +207,13 @@ export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
     return true;
   }, [mine, finishing]);
 
-  /** Whatever was dictated stays on the person's card; the call ends on the assistant's. */
+  /** Whatever was dictated stays on the person's card; the way back is to the assistant's. */
   const converse = () => {
     if (calling || finishing) return;
     setToRead(null);
     setNote(null);
     setMine(false);
-    void startCall(chat);
+    showCall(chat);
   };
 
   const send = async () => {
@@ -249,7 +257,7 @@ export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const field = event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable='true'], [data-no-swipe]");
-      if (event.key === "Escape") (calling ? leaveCall : closeCards)();
+      if (event.key === "Escape") (callOn ? leaveCall : closeCards)();
       else if (field || calling) return;
       else if (event.key === "ArrowLeft") toMine("key");
       else if (event.key === "ArrowRight") toKael();
@@ -258,7 +266,7 @@ export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [toMine, toKael, calling]);
+  }, [toMine, toKael, calling, callOn]);
 
   // The app under the cards takes no key and no tap while they are open.
   const box = useRef<HTMLDivElement>(null);
@@ -303,19 +311,22 @@ export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
             <ArrowLeft aria-hidden className="h-5 w-5 shrink-0" />
             <span className="truncate">{t(asked ? "kael.cards.see_request" : "kael.cards.back")}</span>
           </button>
-        ) : <span className="truncate px-3 text-base font-semibold">{assistantName}</span>}
-        {/* During a conversation the one way out is to hang up. */}
-        {(!calling || callFailed) && (
-          <button type="button" onClick={closeCards} aria-label={t("kael.cards.close")} title={t("kael.cards.close")} data-testid="kael-cards-close"
-            className="flex h-12 w-12 shrink-0 touch-manipulation items-center justify-center rounded-full bg-secondary active:opacity-80">
-            <X aria-hidden className="h-6 w-6" />
+        ) : calling ? (
+          <button type="button" onClick={showCards} data-testid="kael-call-to-cards"
+            className="flex h-12 min-w-0 touch-manipulation items-center gap-2 rounded-full px-3 text-base text-muted-foreground active:bg-secondary">
+            <GalleryHorizontalEnd aria-hidden className="h-5 w-5 shrink-0" />
+            <span className="truncate">{t("kael.cards.call.cards")}</span>
           </button>
-        )}
+        ) : <span className="truncate px-3 text-base font-semibold">{assistantName}</span>}
+        <button type="button" onClick={closeCards} aria-label={t("kael.cards.close")} title={t("kael.cards.close")} data-testid="kael-cards-close"
+          className="flex h-12 w-12 shrink-0 touch-manipulation items-center justify-center rounded-full bg-secondary active:opacity-80">
+          <X aria-hidden className="h-6 w-6" />
+        </button>
       </header>
       <main className="relative mx-auto min-h-0 w-full max-w-[600px] flex-1 md:max-h-[860px]">
         {calling ? (
           <CallCard t={t} work={work} requests={requests} topicQuestions={topicQuestions} onDecide={thread?.onDecide ?? NO_DECISION}
-            onRetry={() => void startCall(chat)} onLeave={leaveCall} />
+            onStart={() => void startCall(chat)} onHangUp={leaveCall} />
         ) : (<>
           <SwipeCard front={!mine} side="left" onLeave={() => toMine("swipe")} label={assistantName} testId="kael-cards-kael">
             <KaelCard t={t} reply={card} blank={blank} workingSince={sentAt ?? openedAt.current} working={busy && !sending}

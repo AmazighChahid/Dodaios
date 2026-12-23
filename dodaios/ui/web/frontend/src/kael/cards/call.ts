@@ -1,6 +1,6 @@
 /**
- * The conversation of the voice cards: the app's own live call, opened from a
- * card. What the person asks for in it is posted as their message in the chat
+ * The conversation of the voice cards: the app's own live call, on the screen
+ * the composer's Live button opens (`CallCard.tsx`). What the person asks for in it is posted as their message in the chat
  * and carried out there (`kael/src/dodaios_kael/livechat`), so hanging up, or
  * losing the network, stops none of it.
  *
@@ -23,7 +23,7 @@ import { useEventStore, type VoiceState } from "@/store/events";
 import { useHomeStore } from "@/store/home";
 import { setCallLine } from "./callLine";
 import { micReason, stopListening, type MicError } from "./dictation";
-import { letMicrophoneGo, microphoneForCall, microphoneReady, openMicrophone, reserveMicrophone } from "./microphone";
+import { letMicrophoneGo, microphoneForCall, microphoneReady, microphoneToCall, openMicrophone } from "./microphone";
 import { errorName, MicTrace, type EndedBy, type MicStep } from "./micTrace";
 
 export type CallPhase = "off" | "opening" | "live" | "failed";
@@ -153,6 +153,7 @@ function fail(here: Run, reason: CallError, cause: string | null): void {
   release(here);
   here.trace.ended("failed", reason, here.causeName ?? cause);
   drop(here);
+  letMicrophoneGo();
   // It is told on this screen: not a second time in the chat under it.
   useHomeStore.getState().setCallProblem(null);
   useCallStore.setState({ phase: "failed", error: reason, asking: false, heard: false });
@@ -163,6 +164,7 @@ function end(here: Run, by: EndedBy): void {
   release(here);
   here.trace.ended(by, null, null);
   drop(here);
+  letMicrophoneGo();
   useCallStore.setState(OFF);
 }
 
@@ -246,6 +248,7 @@ async function ask(here: Run, browserCall: boolean): Promise<void> {
 /** Starts the conversation, from a tap: the reading and the dictation stop, what was dictated stays on its card. */
 export async function startCall(chat: AgentChatStoreHook): Promise<void> {
   if (run) return;
+  microphoneToCall();
   stopReading();
   stopListening();
   const trace = new MicTrace("call");
@@ -303,12 +306,10 @@ function forget(): void {
   useCallStore.setState(OFF);
 }
 
-/** The person hangs up, or goes back to the cards from a call that failed. */
+/** The person hangs up, or leaves a call that failed: the microphone is off, the screen stays. */
 export function leaveCall(): void {
   if (run) end(run, "hung_up");
   else forget();
-  // The cards want the microphone again if the call lost it.
-  reserveMicrophone();
 }
 
 /** The card screen closes: so does its call. */

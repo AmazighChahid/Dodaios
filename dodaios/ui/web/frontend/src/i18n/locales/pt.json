@@ -12676,16 +12676,19 @@
       "retry": "Tentar novamente",
       "call": {
         "start": "Conversa",
-        "opening": "A abrir a conversa…",
-        "ready": "Já pode falar, estou a ligar-me…",
-        "speaking": "{name} está a falar",
-        "reconnecting": "A recuperar a conversa…",
-        "paused": "Em pausa",
         "hang_up": "Desligar",
-        "work": "{name} está a trabalhar em",
         "work_own": "Uma tarefa em curso",
         "topic": "Tema: {title}",
-        "back": "Voltar aos cartões",
+        "cards": "Leitura e ditado",
+        "more": "+ {count} mais",
+        "me": {
+          "off": "Microfone desligado",
+          "opening": "A abrir o microfone…",
+          "heard": "Pode falar, estou a ouvir",
+          "live": "Estou a ouvir",
+          "reconnecting": "A ligar de novo…",
+          "paused": "Em pausa"
+        },
         "error": {
           "refused": "O microfone está bloqueado: autorize-o para este site nas definições do navegador e tente novamente.",
           "missing": "Não foi encontrado nenhum microfone neste dispositivo.",

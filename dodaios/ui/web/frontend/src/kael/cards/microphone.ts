@@ -8,6 +8,10 @@
  * nothing is connected to it. Only the person's own card (`dictation.ts`) and
  * a conversation (`call.ts`) make it hear. The audio context the next opening
  * runs on is prepared here too.
+ *
+ * A conversation takes it over (`microphoneToCall`) and lets go of it when it
+ * ends: once hung up, the microphone is off for good, and the sound of a car
+ * goes back from its hands-free mode to the music.
  */
 import { audioSession, holdSessionForMicrophone } from "@/kael/reader/replyReader";
 import { acquireRealtimeAudio, releaseRealtimeAudio, type PreparedRealtimeAudio } from "@/lib/realtimeAudioPreparation";
@@ -62,6 +66,15 @@ export function microphoneForCall(): Promise<MediaStream> | null {
   const copy = stream.clone();
   hear(copy, true);
   return Promise.resolve(copy);
+}
+
+/** A conversation starts: what is held stays for it, and nothing opens the microphone again behind it. */
+export function microphoneToCall(): void {
+  wanted = false;
+  document.removeEventListener("visibilitychange", onVisible);
+  const audio = nextAudio;
+  nextAudio = null;
+  if (audio) void releaseRealtimeAudio(audio);
 }
 
 function ask(auto: boolean): Promise<MediaStream> {

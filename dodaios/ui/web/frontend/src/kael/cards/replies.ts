@@ -43,13 +43,19 @@ export function readThread(items: readonly TimelineItem[]): { replies: Reply[]; 
   return { replies, running };
 }
 
-/** A request the assistant works on, in the person's words ("" when nobody wrote it). */
-export interface Work { id: string; text: string; sinceMs: number }
+/**
+ * A request the assistant works on, in the person's words ("" when nobody wrote it).
+ * `asked`: no turn has taken it up yet. `agents`: its turn is over, the agents it sent out still work.
+ */
+export interface Work { id: string; text: string; sinceMs: number; state: "asked" | "running" | "agents" }
+
+/** Agents that never reported within this are gone, not at work. */
+const AGENTS_MS = 12 * 3_600_000;
 
 /**
- * Everything under way: the turns and side threads that run and, among what was
- * asked after `afterMs`, the messages no turn has taken up yet and the requests
- * whose agents still work after the turn closed.
+ * Everything under way: the turns and side threads that run, the requests whose
+ * agents still work after the turn closed and, among what was asked after
+ * `afterMs`, the messages no turn has taken up yet.
  */
 export function openWork(items: readonly TimelineItem[], afterMs: number): Work[] {
   const running: Work[] = [];
@@ -61,22 +67,23 @@ export function openWork(items: readonly TimelineItem[], afterMs: number): Work[
     if (item.type === "turn") {
       asked.delete(topic);
       const work = { id: item.id, text: words.get(topic) ?? "", sinceMs: item.startedMs };
-      if (item.status === "running" && !item.provisional) running.push(work);
-      else if (item.background?.length) later.set(work.text, work);
+      if (item.status === "running" && !item.provisional) running.push({ ...work, state: "running" });
+      else if (item.background?.length) later.set(work.text, { ...work, state: "agents" });
       continue;
     }
     const side = sideThreadOf(item);
-    if (side?.running) running.push({ id: item.id, text: side.item.text, sinceMs: item.tsMs });
+    if (side?.running) running.push({ id: item.id, text: side.item.text, sinceMs: item.tsMs, state: "running" });
     const message = (item.type === "user" && item.origin !== "control") || (item.type === "notice" && item.kind === TOPIC_MESSAGE_NOTICE);
     if (!message) continue;
     const text = item.text.trim();
     words.set(topic, text);
     // The result of an earlier request comes back in a turn of its own.
     if (item.type === "user" && item.origin === "background") later.delete(text);
-    else asked.set(topic, [...asked.get(topic) ?? [], { id: item.id, text, sinceMs: item.tsMs }]);
+    else asked.set(topic, [...asked.get(topic) ?? [], { id: item.id, text, sinceMs: item.tsMs, state: "asked" }]);
   }
-  const waiting = [...[...asked.values()].flat(), ...later.values()].filter((work) => work.sinceMs > afterMs);
-  return [...running, ...waiting].sort((a, b) => a.sinceMs - b.sinceMs);
+  const waiting = [...asked.values()].flat().filter((work) => work.sinceMs > afterMs);
+  const agents = [...later.values()].filter((work) => work.sinceMs > Date.now() - AGENTS_MS);
+  return [...running, ...agents, ...waiting].sort((a, b) => a.sinceMs - b.sinceMs);
 }
 
 const texts = new WeakMap<object, string>();

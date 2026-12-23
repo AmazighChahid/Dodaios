@@ -12676,16 +12676,19 @@
       "retry": "Erneut versuchen",
       "call": {
         "start": "Gespräch",
-        "opening": "Das Gespräch wird geöffnet…",
-        "ready": "Du kannst schon sprechen, ich verbinde mich…",
-        "speaking": "{name} spricht",
-        "reconnecting": "Das Gespräch wird wiederhergestellt…",
-        "paused": "Pausiert",
         "hang_up": "Auflegen",
-        "work": "{name} arbeitet:",
         "work_own": "Eine laufende Aufgabe",
         "topic": "Thema: {title}",
-        "back": "Zurück zu den Karten",
+        "cards": "Vorlesen und Diktat",
+        "more": "+ {count} weitere",
+        "me": {
+          "off": "Mikrofon aus",
+          "opening": "Mikrofon wird geöffnet…",
+          "heard": "Sprich, ich höre dich",
+          "live": "Ich höre zu",
+          "reconnecting": "Neu verbinden…",
+          "paused": "Pausiert"
+        },
         "error": {
           "refused": "Das Mikrofon ist gesperrt: Erlaube es für diese Seite in den Browser-Einstellungen und versuche es erneut.",
           "missing": "Auf diesem Gerät wurde kein Mikrofon gefunden.",

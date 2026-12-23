@@ -12676,16 +12676,19 @@
       "retry": "重试",
       "call": {
         "start": "对话",
-        "opening": "正在打开对话…",
-        "ready": "你可以开始说话了，我正在连接…",
-        "speaking": "{name} 正在说话",
-        "reconnecting": "正在恢复对话…",
-        "paused": "已暂停",
         "hang_up": "挂断",
-        "work": "{name} 正在处理",
         "work_own": "进行中的任务",
         "topic": "主题：{title}",
-        "back": "返回卡片",
+        "cards": "朗读和听写",
+        "more": "另有 {count} 项",
+        "me": {
+          "off": "麦克风已关闭",
+          "opening": "正在打开麦克风…",
+          "heard": "请说，我听得到",
+          "live": "我在听",
+          "reconnecting": "正在重新连接…",
+          "paused": "已暂停"
+        },
         "error": {
           "refused": "麦克风被拒绝：请在浏览器设置中允许此网站使用麦克风，然后重试。",
           "missing": "此设备上没有找到麦克风。",
