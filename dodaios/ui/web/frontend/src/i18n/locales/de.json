@@ -12689,6 +12689,17 @@
           "reconnecting": "Neu verbinden…",
           "paused": "Pausiert"
         },
+        "kael": {
+          "connecting": "Verbinden",
+          "speaking": "{name} spricht",
+          "waiting": "Du bist dran",
+          "thinking": "Denkt nach",
+          "searching": "Sucht",
+          "working": "Arbeitet",
+          "finished": "Fertig",
+          "failed": "Fehler",
+          "rest": "Bereit"
+        },
         "error": {
           "refused": "Das Mikrofon ist gesperrt: Erlaube es für diese Seite in den Browser-Einstellungen und versuche es erneut.",
           "missing": "Auf diesem Gerät wurde kein Mikrofon gefunden.",

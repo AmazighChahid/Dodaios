@@ -12689,6 +12689,17 @@
           "reconnecting": "Reconnecting…",
           "paused": "Paused"
         },
+        "kael": {
+          "connecting": "Connecting",
+          "speaking": "{name} speaks",
+          "waiting": "Your turn",
+          "thinking": "Thinking",
+          "searching": "Searching",
+          "working": "At work",
+          "finished": "Done",
+          "failed": "Failed",
+          "rest": "At rest"
+        },
         "error": {
           "refused": "The microphone is refused: allow it for this site in the browser's settings, then try again.",
           "missing": "No microphone was found on this device.",

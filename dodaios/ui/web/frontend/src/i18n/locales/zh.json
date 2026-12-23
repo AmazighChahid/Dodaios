@@ -12689,6 +12689,17 @@
           "reconnecting": "正在重新连接…",
           "paused": "已暂停"
         },
+        "kael": {
+          "connecting": "连接中",
+          "speaking": "{name} 在说话",
+          "waiting": "该你了",
+          "thinking": "思考中",
+          "searching": "查找中",
+          "working": "工作中",
+          "finished": "已完成",
+          "failed": "失败",
+          "rest": "空闲"
+        },
         "error": {
           "refused": "麦克风被拒绝：请在浏览器设置中允许此网站使用麦克风，然后重试。",
           "missing": "此设备上没有找到麦克风。",

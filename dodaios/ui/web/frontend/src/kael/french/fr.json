@@ -73,6 +73,17 @@
           "reconnecting": "Je me reconnecte…",
           "paused": "En pause"
         },
+        "kael": {
+          "connecting": "Connexion",
+          "speaking": "{name} parle",
+          "waiting": "À toi",
+          "thinking": "Réflexion",
+          "searching": "Recherche",
+          "working": "Au travail",
+          "finished": "Terminé",
+          "failed": "Échec",
+          "rest": "Au repos"
+        },
         "error": {
           "refused": "Le micro est refusé : autorise-le pour ce site dans les réglages du navigateur, puis réessaie.",
           "missing": "Aucun micro trouvé sur cet appareil.",

@@ -25,6 +25,7 @@ import { setCallLine } from "./callLine";
 import { micReason, stopListening, type MicError } from "./dictation";
 import { letMicrophoneGo, microphoneForCall, microphoneReady, microphoneToCall, openMicrophone } from "./microphone";
 import { errorName, MicTrace, type EndedBy, type MicStep } from "./micTrace";
+import { forgetSounds, tapSound } from "./sound";
 
 export type CallPhase = "off" | "opening" | "live" | "failed";
 /** Why the call is not there: the keys of `kael.cards.call.error` in the locales. */
@@ -129,6 +130,7 @@ function localReason(error: unknown): CallError | null {
 function release(here: Run): void {
   run = null;
   setCallLine(null);
+  forgetSounds();
   here.timers.forEach((timer) => window.clearTimeout(timer));
   window.clearTimeout(here.reason);
   if (here.bound) {
@@ -274,6 +276,7 @@ export async function startCall(chat: AgentChatStoreHook): Promise<void> {
       trace.opened();
       useCallStore.setState({ heard: true });
     },
+    sound: tapSound,
     failed: (error) => {
       here.cause = localReason(error);
       here.causeName = errorName(error);

@@ -16,7 +16,7 @@ import { LivePlaybackMarker } from "./livePlaybackMarker";
 import { TimedAudioFrame, TimedTextFrame, TimedSpeechTracker } from "./timedSpeech";
 import { acquireRealtimeAudio, releaseRealtimeAudio, type PreparedRealtimeAudio } from "./realtimeAudioPreparation";
 import { translate } from "@/i18n";
-import { callFailed, callMark, callMicrophone } from "@/kael/cards/callLine"; // kael-hook: conversation
+import { callFailed, callMark, callMicrophone, callSound } from "@/kael/cards/callLine"; // kael-hook: conversation
 
 export function buildAudioSocketUrl(ticket?: string | null): string {
   const proto = window.location.protocol === "https:" ? "wss" : "ws";
@@ -552,6 +552,7 @@ export class RealtimeAudioClient {
     this.remoteMeter = meter;
     this.remoteSource = this.ctx.createMediaStreamSource(stream);
     this.remoteSource.connect(meter);
+    callSound("kael", this.remoteSource); // kael-hook: call-spectra
     meter.connect(this.ctx.destination);
     meter.port.onmessage = (event: MessageEvent) => {
       if (this.remoteMeter !== meter || this.intentionalClose) return;
@@ -746,9 +747,11 @@ export class RealtimeAudioClient {
       this.captureSink.gain.value = 0;
       this.captureStartedAtMs = Date.now();
       source.connect(this.captureNode);
+      callSound("me", source); // kael-hook: call-spectra
       this.captureNode.connect(this.captureSink);
       this.captureSink.connect(this.ctx.destination);
       this.playbackNode.connect(this.ctx.destination);
+      callSound("kael", this.playbackNode); // kael-hook: call-spectra
       if (this.options.browserAudio && this.options.requiresWebRtcOffer) {
         this.startupNode = new AudioWorkletNode(this.ctx, "pcm-startup");
         source.connect(this.startupNode);

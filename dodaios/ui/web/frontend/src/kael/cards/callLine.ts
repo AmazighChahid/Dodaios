@@ -9,6 +9,8 @@ export interface CallLine {
   microphone(): Promise<MediaStream> | null;
   /** A step of the opening is reached. */
   mark(phase: string): void;
+  /** Where a voice passes through: the person's microphone, or the assistant's. */
+  sound(who: "me" | "kael", node: AudioNode): void;
   /** The call could not open, with the cause itself. */
   failed(error: unknown): void;
 }
@@ -25,6 +27,10 @@ export function callMicrophone(): Promise<MediaStream> | null {
 
 export function callMark(phase: string): void {
   line?.mark(phase);
+}
+
+export function callSound(who: "me" | "kael", node: AudioNode): void {
+  line?.sound(who, node);
 }
 
 export function callFailed(error: unknown): void {

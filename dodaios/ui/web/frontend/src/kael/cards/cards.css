@@ -47,13 +47,27 @@
   }
 }
 
-/* The conversation's sign: it breathes with whoever speaks, from the same --level. */
+/* The halo of the conversation's microphone follows the person's voice, from the same --level. */
 .kael-call-ring {
-  transform: scale(calc(1 + var(--level, 0) * 0.4));
+  transform: scale(calc(1 + var(--level, 0) * 0.2));
   transition: transform 110ms ease-out;
 }
 @media (prefers-reduced-motion: reduce) {
   .kael-call-ring {
     transform: none;
   }
+}
+
+/* What the assistant does during a conversation (Spectrum.tsx), apart in both themes. */
+:root {
+  --kael-thinking: 262 75% 55%;
+  --kael-searching: 190 95% 32%;
+  --kael-at-work: 25 95% 46%;
+  --kael-waiting: 316 85% 45%;
+}
+.dark {
+  --kael-thinking: 256 90% 74%;
+  --kael-searching: 187 90% 52%;
+  --kael-at-work: 25 95% 56%;
+  --kael-waiting: 316 90% 66%;
 }

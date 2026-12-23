@@ -12689,6 +12689,17 @@
           "reconnecting": "Reconectando…",
           "paused": "En pausa"
         },
+        "kael": {
+          "connecting": "Conectando",
+          "speaking": "{name} habla",
+          "waiting": "Te toca",
+          "thinking": "Pensando",
+          "searching": "Buscando",
+          "working": "Trabajando",
+          "finished": "Terminado",
+          "failed": "Error",
+          "rest": "En reposo"
+        },
         "error": {
           "refused": "El micrófono está bloqueado: permítelo para este sitio en los ajustes del navegador y vuelve a intentarlo.",
           "missing": "No se encontró ningún micrófono en este dispositivo.",

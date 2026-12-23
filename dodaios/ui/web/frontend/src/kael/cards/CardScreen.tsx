@@ -8,6 +8,7 @@ import { useTopicsStore } from "@/kael/topics/topicsStore";
 import { setReloadHold } from "@/lib/reloadHold";
 import type { AgentChatStoreHook } from "@/store/agentChat";
 import { useEventStore } from "@/store/events";
+import { chatActivity } from "./activity";
 import { leaveCall, startCall, useCallStore } from "./call";
 import { CallCard } from "./CallCard";
 import { closeCards, showCall, showCards, useCardsStore } from "./cardsStore";
@@ -81,13 +82,19 @@ export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
   const overview = useTopicsStore((s) => s.overview);
   const items = thread?.items ?? NOTHING;
   const { replies, running } = useMemo(() => readThread(items), [items]);
+  const seenMs = useCardsStore((s) => s.seenMs);
   const requests = useMemo(() => openRequests(items), [items]);
   const topicQuestions = useMemo(() => openTopicQuestions(items, overview), [items, overview]);
   const calling = useCardsStore((s) => s.mode === "call");
   const callOn = useCallStore((s) => s.phase === "opening" || s.phase === "live");
   const visible = useVisible();
   useAwake();
+  const asked = requests.length + topicQuestions.length > 0;
 
+  const openedAt = useRef(Date.now());
+  const work = useMemo(() => (calling ? openWork(items, openedAt.current - CLOCK_ROOM_MS) : NOTHING), [calling, items]);
+  const doing = useMemo(() => (calling ? chatActivity(items, work, replies, asked, seenMs - CLOCK_ROOM_MS) : "rest"),
+    [calling, items, work, replies, asked, seenMs]);
   const [mine, setMine] = useState(false);
   const [shown, setShown] = useState<Reply | null>(null);
   /** Replies that ended since the screen opened and were not on the card yet, oldest first. */
@@ -101,8 +108,6 @@ export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
   const [sentAt, setSentAt] = useState<number | null>(null);
   const [silent, setSilent] = useState(false);
   const [started, setStarted] = useState(false);
-  const openedAt = useRef(Date.now());
-  const work = useMemo(() => (calling ? openWork(items, openedAt.current - CLOCK_ROOM_MS) : NOTHING), [calling, items]);
   const known = useRef(new Set<string>());
   const seenRunning = useRef(new Set<string>());
   const sendingNow = useRef(false);
@@ -284,7 +289,6 @@ export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
   const card: ShownReply | null = shown ? { id: shown.id, words: words(shown), failed: shown.failed } : null;
   const blank: Blank = !started ? "opening" : sending ? "sending"
     : silent ? "silent" : sentAt !== null || busy ? "working" : "empty";
-  const asked = requests.length + topicQuestions.length > 0;
   const title = t("kael.cards.title");
 
   return createPortal(
@@ -325,7 +329,7 @@ export default function CardScreen({ chat }: { chat: AgentChatStoreHook }) {
       </header>
       <main className="relative mx-auto min-h-0 w-full max-w-[600px] flex-1 md:max-h-[860px]">
         {calling ? (
-          <CallCard t={t} work={work} requests={requests} topicQuestions={topicQuestions} onDecide={thread?.onDecide ?? NO_DECISION}
+          <CallCard t={t} doing={doing} work={work} requests={requests} topicQuestions={topicQuestions} onDecide={thread?.onDecide ?? NO_DECISION}
             onStart={() => void startCall(chat)} onHangUp={leaveCall} />
         ) : (<>
           <SwipeCard front={!mine} side="left" onLeave={() => toMine("swipe")} label={assistantName} testId="kael-cards-kael">
