@@ -15,6 +15,7 @@ import type { Decide } from "@/components/agentic/threads/ThreadTimeline";
 import type { TimelineItem } from "@/components/agentchat/reduce";
 import { inCall, restSound, stopReading, unlockSound } from "@/kael/reader/replyReader";
 import type { AgentChatStoreHook } from "@/store/agentChat";
+import { useCallHost } from "./callHost";
 import { closeCall, leaveCall, startCall } from "./call";
 import { stopListening } from "./dictation";
 import { closeMicrophone, reserveMicrophone } from "./microphone";
@@ -101,6 +102,7 @@ export function closeCards(): void {
 
 /** The composer's Live button: the shipped switch, whose tap opens the voice screen. */
 export function useLiveButton<T extends { enter: () => void; busy: boolean }>(shipped: T, chat: AgentChatStoreHook): T {
+  useCallHost();
   if (!LIVE_BUTTON_OPENS_CARDS) return shipped;
   return { ...shipped, busy: false, enter: () => openCards(chat) };
 }

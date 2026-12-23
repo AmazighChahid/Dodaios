@@ -11,19 +11,20 @@ import { create } from "zustand";
 
 import { isVoiceActive } from "@/components/agentic/useVoiceCall";
 import { inCall, stopReading } from "@/kael/reader/replyReader";
-import { useTopicThreadStore } from "@/kael/topics/topicThread";
+import { holdQuietTopics, useTopicThreadStore } from "@/kael/topics/topicThread";
 import { useTopicsStore } from "@/kael/topics/topicsStore";
 import { bindVoiceChat } from "@/lib/agentChatApi";
 import { browserVoiceCallLive, startBrowserVoiceCall, stopBrowserVoiceCall } from "@/lib/browserVoiceCall";
 import { realtimeStartFailure } from "@/lib/realtimeAudioStartup";
-import { fetchVoiceRuntimeState, requestVoiceCall, requestVoiceHangup } from "@/lib/voiceApi";
+import { requestVoiceCall, requestVoiceHangup } from "@/lib/voiceApi";
 import { readVoiceInputLevel } from "@/lib/voiceInputLevel";
 import type { AgentChatStoreHook } from "@/store/agentChat";
 import { useEventStore, type VoiceState } from "@/store/events";
 import { useHomeStore } from "@/store/home";
 import { setCallLine } from "./callLine";
+import { browserHoldsCall, forgetHost, knownHost, voiceModeKnown } from "./callHost";
 import { micReason, stopListening, type MicError } from "./dictation";
-import { letMicrophoneGo, microphoneForCall, microphoneReady, microphoneToCall, openMicrophone } from "./microphone";
+import { hearingCopy, letMicrophoneGo, microphoneReady, microphoneToCall, openMicrophone, voiceProcessingOff } from "./microphone";
 import { errorName, MicTrace, type EndedBy, type MicStep } from "./micTrace";
 import { forgetSounds, tapSound } from "./sound";
 
@@ -78,6 +79,14 @@ interface Run {
 }
 let run: Run | null = null;
 
+/** The chat the calls belong to, told to the app in order: a call right after another must not lose to its goodbye. */
+let binding: Promise<unknown> = Promise.resolve();
+function bind(sessionId: string | null): Promise<unknown> {
+  const next = binding.then(() => bindVoiceChat(sessionId));
+  binding = next.catch((error: unknown) => console.info("The app was not told which chat the call belongs to.", error));
+  return next;
+}
+
 class CallFailure extends Error {
   constructor(readonly reason: CallError, options?: ErrorOptions) {
     super(`The conversation failed: ${reason}`, options);
@@ -131,13 +140,12 @@ function release(here: Run): void {
   run = null;
   setCallLine(null);
   forgetSounds();
+  holdQuietTopics(false);
   here.timers.forEach((timer) => window.clearTimeout(timer));
   window.clearTimeout(here.reason);
   if (here.bound) {
-    bindVoiceChat(here.chat.getState().activeSessionId).catch((error: unknown) => {
-      // Every call binds its chat again before it starts.
-      console.info("The voice calls still point at the topic.", error);
-    });
+    // Every call binds its chat again before it starts: a failure here is only logged.
+    bind(here.chat.getState().activeSessionId).catch(() => undefined);
   }
 }
 
@@ -152,6 +160,8 @@ function drop(here: Run): void {
 
 function fail(here: Run, reason: CallError, cause: string | null): void {
   if (run !== here) return;
+  // What was known of the app may be out of date: the next tap asks.
+  if (useCallStore.getState().phase === "opening") forgetHost();
   release(here);
   here.trace.ended("failed", reason, here.causeName ?? cause);
   drop(here);
@@ -207,15 +217,16 @@ window.addEventListener("offline", () => {
 window.addEventListener("online", () => window.clearTimeout(offline));
 
 /** The held microphone, or the one the device gives now; asked for in the tap that starts the call. */
-async function microphone(here: Run): Promise<void> {
+async function microphone(here: Run): Promise<MediaStream> {
   here.step.held = microphoneReady();
   if (!navigator.mediaDevices?.getUserMedia) throw new CallFailure("missing");
   let late = 0;
+  let held: MediaStream;
   const asking = window.setTimeout(() => { if (run === here) useCallStore.setState({ asking: true }); }, ASKING_MS);
   try {
-    await Promise.race([
+    held = await Promise.race([
       openMicrophone(),
-      new Promise((_, reject) => { late = window.setTimeout(() => reject(new CallFailure("no_answer")), PERMISSION_MS); }),
+      new Promise<never>((_, reject) => { late = window.setTimeout(() => reject(new CallFailure("no_answer")), PERMISSION_MS); }),
     ]);
     here.step.mic = here.trace.now();
   } catch (error) {
@@ -227,6 +238,7 @@ async function microphone(here: Run): Promise<void> {
     window.clearTimeout(late);
   }
   if (run === here) useCallStore.setState({ asking: false });
+  return held;
 }
 
 /** Asks for the call: in this browser when the app runs without a microphone of its own, from the app otherwise. */
@@ -247,7 +259,11 @@ async function ask(here: Run, browserCall: boolean): Promise<void> {
   here.timers.push(window.setTimeout(() => useHomeStore.getState().setCallPending(false), PENDING_MS));
 }
 
-/** Starts the conversation, from a tap: the reading and the dictation stop, what was dictated stays on its card. */
+/**
+ * Starts the conversation, from a tap: the reading and the dictation stop, what
+ * was dictated stays on its card. Everything the call needs is asked for in that
+ * tap, side by side; what the person says is kept from the first sound on.
+ */
 export async function startCall(chat: AgentChatStoreHook): Promise<void> {
   if (run) return;
   microphoneToCall();
@@ -268,8 +284,24 @@ export async function startCall(chat: AgentChatStoreHook): Promise<void> {
   run = here;
   useCallStore.setState({ ...OFF, phase: "opening", topic: topic?.title ?? "", startedMs: Date.now() });
   if (busy) { fail(here, "in_call", null); return; }
+  // The line is the call's, not the phone's: no transcript of a quiet topic comes down meanwhile.
+  holdQuietTopics(true);
+  const opened = microphone(here);
+  const bound = bind(topic?.session_id ?? conversation).catch((error: unknown) => {
+    // Without a topic the call goes to the assistant's conversation anyway.
+    if (topic) throw error;
+  }).then(() => undefined);
+  const failedOpening = (error: unknown) => {
+    if (run !== here) return;
+    console.warn("The conversation could not start.", error);
+    fail(here, localReason(error) ?? "unavailable", errorName(error instanceof CallFailure && error.cause ? error.cause : error));
+  };
+  opened.catch(failedOpening);
+  bound.catch(failedOpening);
   setCallLine({
-    microphone: microphoneForCall,
+    // Without the phone's voice processing the call would hear itself: it asks for its own.
+    microphone: () => (voiceProcessingOff() ? null : opened.then(hearingCopy)),
+    ready: () => bound,
     mark: (phase) => {
       trace.mark(phase);
       if (phase !== "first_capture_frame") return;
@@ -285,21 +317,22 @@ export async function startCall(chat: AgentChatStoreHook): Promise<void> {
   here.timers.push(window.setTimeout(() => {
     if (useCallStore.getState().phase === "opening") fail(here, "network", "open_timeout");
   }, OPEN_MS), window.setInterval(() => trace.level(readVoiceInputLevel()), LEVEL_MS));
+  here.bound = topic !== undefined;
   try {
-    here.bound = topic !== undefined;
-    const [, runtime] = await Promise.all([
-      microphone(here),
-      fetchVoiceRuntimeState(),
-      bindVoiceChat(topic?.session_id ?? conversation),
-    ]);
+    // Known since the page opened, so the call itself starts in the tap; asked only when it is not.
+    let browserCall = knownHost();
+    if (browserCall === null || (browserCall && !voiceModeKnown())) {
+      browserCall = await browserHoldsCall();
+      trace.mark("host");
+      if (run !== here) return;
+    }
+    // The app's own microphone hears at once: it has to know the chat, and that the person allows it, before.
+    if (!browserCall) await Promise.all([opened, bound]);
     if (run !== here) return;
     trace.mark("asked");
-    if (!runtime) throw new CallFailure("network");
-    await ask(here, runtime.browserCall);
+    await ask(here, browserCall);
   } catch (error) {
-    if (run !== here) return;
-    console.warn("The conversation could not start.", error);
-    fail(here, localReason(error) ?? "unavailable", errorName(error instanceof CallFailure && error.cause ? error.cause : error));
+    failedOpening(error);
   }
 }
 

@@ -112,6 +112,32 @@ function connect(sessionId: string): Branch {
   return entry;
 }
 
+/** A conversation is on: its line is not shared with the transcripts of quiet topics (`cards/call.ts`). */
+let quietHeld = false;
+/** Quiet branches not read because of it. */
+const postponed = new Set<string>();
+
+/**
+ * Keeps the quiet topics unread while a call opens and runs. On a phone their
+ * transcripts, tens of megabytes read again with every page, would take the
+ * line from the call. A topic that works or was active lately stays connected.
+ */
+export function holdQuietTopics(on: boolean): void {
+  if (quietHeld === on) return;
+  quietHeld = on;
+  if (on) {
+    for (const [sessionId, entry] of branches) {
+      if (!entry.connected || live.has(sessionId) || !entry.store.getState().opening) continue;
+      disconnect(sessionId);
+      postponed.add(sessionId);
+    }
+    return;
+  }
+  const waiting = [...postponed];
+  postponed.clear();
+  waiting.forEach(connect);
+}
+
 function disconnect(sessionId: string): void {
   const entry = branches.get(sessionId);
   if (!entry?.connected) return;
@@ -389,11 +415,15 @@ export function useTopicThread(shippedItems: TimelineItem[], activeSessionId: st
       const sessionId = topic.session_id;
       if (isLive(topic, now)) live.add(sessionId);
       // A quiet branch already read stays as it is, without a socket.
-      const entry = live.has(sessionId) || branch(sessionId).store.getState().timeline.lastSeq === 0 ? connect(sessionId) : branch(sessionId);
+      const wanted = live.has(sessionId) || branch(sessionId).store.getState().timeline.lastSeq === 0;
+      const waits = wanted && quietHeld && !live.has(sessionId) && !branch(sessionId).connected;
+      if (waits) postponed.add(sessionId); else postponed.delete(sessionId);
+      const entry = wanted && !waits ? connect(sessionId) : branch(sessionId);
       const settle = () => {
         const state = entry.store.getState();
         // Read once: a quiet branch needs no socket after its transcript landed.
-        if (!live.has(sessionId) && !state.opening && !state.timeline.items.some((item) => item.type === "turn" && item.status === "running")) {
+        // One whose reading was cut says it is open again before anything came.
+        if (!live.has(sessionId) && !state.opening && state.timeline.lastSeq > 0 && !state.timeline.items.some((item) => item.type === "turn" && item.status === "running")) {
           disconnect(sessionId);
         }
       };
@@ -413,9 +443,11 @@ export function useTopicThread(shippedItems: TimelineItem[], activeSessionId: st
   // transcripts stay in their stores for the next visit.
   useEffect(() => {
     if (merging) return;
+    postponed.clear();
     for (const sessionId of branches.keys()) disconnect(sessionId);
   }, [merging]);
   useEffect(() => () => {
+    postponed.clear();
     for (const sessionId of branches.keys()) disconnect(sessionId);
   }, []);
 

@@ -16,7 +16,7 @@ import { LivePlaybackMarker } from "./livePlaybackMarker";
 import { TimedAudioFrame, TimedTextFrame, TimedSpeechTracker } from "./timedSpeech";
 import { acquireRealtimeAudio, releaseRealtimeAudio, type PreparedRealtimeAudio } from "./realtimeAudioPreparation";
 import { translate } from "@/i18n";
-import { callFailed, callMark, callMicrophone, callSound } from "@/kael/cards/callLine"; // kael-hook: conversation
+import { callFailed, callMark, callMicrophone, callReady, callSound } from "@/kael/cards/callLine"; // kael-hook: conversation
 
 export function buildAudioSocketUrl(ticket?: string | null): string {
   const proto = window.location.protocol === "https:" ? "wss" : "ws";
@@ -795,6 +795,7 @@ export class RealtimeAudioClient {
       // by now instead of two more serial waits on the wake path.
       const ticket = await awaitLocalStartup(ticketReady, localStartupAbort.signal);
       await awaitLocalStartup(turnReady, localStartupAbort.signal);
+      await awaitLocalStartup(callReady(), localStartupAbort.signal); // kael-hook: call-opening
       console.info(`Voice start setup took ${setupMs} ms (mic/worklet/ticket).`);
       if (this.intentionalClose) throw new Error("Voice start cancelled");
       this.ws = new WebSocket(buildAudioSocketUrl(ticket));

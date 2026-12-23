@@ -5,8 +5,10 @@
  * first load.
  */
 export interface CallLine {
-  /** The microphone the card screen holds, or null: the call asks for its own. */
+  /** The microphone, asked for in the same tap, or null: the call asks for its own. */
   microphone(): Promise<MediaStream> | null;
+  /** Settled once the app knows which chat the call belongs to: its session reads that as it starts. */
+  ready(): Promise<void>;
   /** A step of the opening is reached. */
   mark(phase: string): void;
   /** Where a voice passes through: the person's microphone, or the assistant's. */
@@ -23,6 +25,10 @@ export function setCallLine(next: CallLine | null): void {
 
 export function callMicrophone(): Promise<MediaStream> | null {
   return line?.microphone() ?? null;
+}
+
+export function callReady(): Promise<void> {
+  return line?.ready() ?? Promise.resolve();
 }
 
 export function callMark(phase: string): void {

@@ -60,12 +60,11 @@ export function hear(held: MediaStream | null, on: boolean): void {
   held?.getAudioTracks().forEach((track) => { track.enabled = on; });
 }
 
-/** For a conversation: the held microphone, its own to stop; null when it has to ask for one. */
-export function microphoneForCall(): Promise<MediaStream> | null {
-  if (raw || !usable(stream)) return null;
-  const copy = stream.clone();
+/** For a conversation: a copy of the microphone that hears, its own to stop. */
+export function hearingCopy(held: MediaStream): MediaStream {
+  const copy = held.clone();
   hear(copy, true);
-  return Promise.resolve(copy);
+  return copy;
 }
 
 /** A conversation starts: what is held stays for it, and nothing opens the microphone again behind it. */

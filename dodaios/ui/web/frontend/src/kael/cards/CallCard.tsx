@@ -112,7 +112,7 @@ export function CallCard({ t, doing, work, requests, topicQuestions, onDecide, o
   return (
     <section data-testid="kael-cards-call" data-phase={phase}
       className="absolute inset-0 flex flex-col items-center overflow-hidden rounded-[28px] border border-border bg-card px-6 text-center text-foreground shadow-float">
-      <div className={cn("flex w-full flex-col items-center justify-center ", asked ? "shrink-0 gap-2.5 pb-3 pt-6" : "min-h-0 flex-1 gap-[min(1.25rem,2dvh)] py-6")}>
+      <div className={cn("flex w-full flex-col items-center justify-center", asked ? "shrink-0 gap-2.5 pb-3 pt-6" : "min-h-0 flex-1 gap-[min(1.25rem,2dvh)] py-6")}>
         {topic && phase !== "off" && !failed && !asked
           && <p className="max-w-full truncate text-base text-muted-foreground">{fill(t("kael.cards.call.topic"), { title: topic })}</p>}
         <BigMic t={t} ear={ear} small={asked} onTap={phase === "off" || failed ? onStart : onHangUp} />
